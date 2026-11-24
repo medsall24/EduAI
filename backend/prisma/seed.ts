@@ -145,6 +145,28 @@ const permissions = [
   description: "Soumettre les réponses à un Quiz",
 },
 
+  // Permissions de gestion des certificats.
+  {
+    name: "certificate.read",
+    description: "Consulter les certificats",
+  },
+  {
+    name: "certificate.request",
+    description: "Demander un certificat",
+  },
+  {
+    name: "certificate.review",
+    description: "Valider ou refuser une demande de certificat",
+  },
+  {
+    name: "certificate.download",
+    description: "Télécharger un certificat",
+  },
+  {
+    name: "certificate.revoke",
+    description: "Révoquer un certificat",
+  },
+
   // Permissions de gestion des inscriptions.
   {
     name: "enrollment.read",
@@ -233,6 +255,10 @@ const main = async (): Promise<void> => {
 
       "enrollment.read",
 
+       "certificate.read",
+      "certificate.review",
+      "certificate.download",
+
       "ai.chat",
       "ai.trainer",
     ],
@@ -254,6 +280,10 @@ const main = async (): Promise<void> => {
 
       "enrollment.read",
       "enrollment.create",
+
+      "certificate.read",
+      "certificate.request",
+      "certificate.download",
     ],
   };
 

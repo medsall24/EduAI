@@ -1,6 +1,7 @@
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { certificateStorage } from "../certificates/storage/storage.factory.js";
 import type {
   CreateFormationInput,
   UpdateFormationInput,
@@ -326,13 +327,30 @@ export const updateFormation = async (
 });
 };
 
+
 export const deleteFormation = async (
   tenantId: string | null,
   formationId: string,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
+  // Récupérer les références des PDF avant la suppression en cascade.
+  const certificates = await prisma.certificate.findMany({
+    where: {
+      tenantId: currentTenantId,
+      formationId,
+      filePath: {
+        not: null,
+      },
+    },
+    select: {
+      id: true,
+      filePath: true,
+    },
+  });
+
+  // Supprimer la formation dans le tenant courant.
+  // Les certificats associés seront supprimés par cascade.
   const result = await prisma.formation.deleteMany({
     where: {
       id: formationId,
@@ -346,4 +364,28 @@ export const deleteFormation = async (
       "Formation not found",
     );
   }
+
+  // Nettoyer les PDF uniquement après la suppression réussie en base.
+  const cleanupResults = await Promise.allSettled(
+    certificates
+      .filter(
+        (certificate): certificate is typeof certificate & {
+          filePath: string;
+        } => certificate.filePath !== null,
+      )
+      .map((certificate) =>
+        certificateStorage.delete(certificate.filePath),
+      ),
+  );
+
+  // Signaler les échecs afin de permettre leur nettoyage ultérieur.
+  cleanupResults.forEach((result, index) => {
+    if (result.status === "rejected") {
+      console.error(
+        "[CERTIFICATE_STORAGE] Impossible de supprimer le PDF du certificat :",
+        certificates[index]?.id,
+        result.reason,
+      );
+    }
+  });
 };

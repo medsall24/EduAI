@@ -34,6 +34,7 @@ model Tenant {
   learningPathSteps  LearningPathStep[]
   learningPathOutbox LearningPathOutbox[]
   aiTrainerDrafts    AITrainerDraft[]
+  certificates       Certificate[]
 }
 
 model Role {
@@ -70,31 +71,34 @@ model RolePermission {
 }
 
 model User {
-  id              String           @id @default(uuid())
-  tenantId        String?
-  roleId          String?
-  systemRole      SystemRole?
-  firstName       String
-  lastName        String
-  email           String           @unique
-  passwordHash    String
-  isActive        Boolean          @default(true)
-  emailVerified   Boolean          @default(false)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  enrollments     Enrollment[]
-  formations      Formation[]
-  sessions        Session[]
-  progress        Progress[]
-  quizAttempts    QuizAttempt[]
-  aiConversations AIConversation[]
-  aiUsage         AIUsage[]
-  learningPaths   LearningPath[]
-  aiTrainerDrafts AITrainerDraft[] @relation("AITrainerDraftCreator")
+  id                      String           @id @default(uuid())
+  tenantId                String?
+  roleId                  String?
+  systemRole              SystemRole?
+  firstName               String
+  lastName                String
+  email                   String           @unique
+  passwordHash            String
+  isActive                Boolean          @default(true)
+  emailVerified           Boolean          @default(false)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  enrollments             Enrollment[]
+  formations              Formation[]
+  sessions                Session[]
+  progress                Progress[]
+  quizAttempts            QuizAttempt[]
+  aiConversations         AIConversation[]
+  aiUsage                 AIUsage[]
+  learningPaths           LearningPath[]
+  aiTrainerDrafts         AITrainerDraft[] @relation("AITrainerDraftCreator")
   aiTrainerReviewedDrafts AITrainerDraft[] @relation("AITrainerDraftReviewer")
 
-  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  role   Role?   @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  tenant               Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role                 Role?         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  certificatesReceived Certificate[] @relation("CertificateLearner")
+  certificatesReviewed Certificate[] @relation("CertificateReviewer")
+  certificatesRevoked  Certificate[] @relation("CertificateRevoker")
 
   @@unique([tenantId, id])
 }
@@ -151,6 +155,7 @@ model Formation {
   progress        Progress[]
   learningPaths   LearningPath[]
   aiTrainerDrafts AITrainerDraft[]
+  certificates    Certificate[]
 
   @@unique([tenantId, categoryId, id])
   @@unique([tenantId, slug])
@@ -228,18 +233,19 @@ model Resource {
 }
 
 model Enrollment {
-  id          String           @id @default(uuid())
-  tenantId    String
-  formationId String
-  userId      String
-  status      EnrollmentStatus @default(ACTIVE)
-  enrolledAt  DateTime         @default(now())
-  completedAt DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  formation   Formation        @relation(fields: [tenantId, formationId], references: [tenantId, id], onDelete: Cascade)
-  user        User             @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  id           String           @id @default(uuid())
+  tenantId     String
+  formationId  String
+  userId       String
+  status       EnrollmentStatus @default(ACTIVE)
+  enrolledAt   DateTime         @default(now())
+  completedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  formation    Formation        @relation(fields: [tenantId, formationId], references: [tenantId, id], onDelete: Cascade)
+  user         User             @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  certificates Certificate[]
 
   @@unique([tenantId, formationId, userId])
   @@unique([tenantId, formationId, id])
@@ -514,16 +520,49 @@ model AITrainerDraft {
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
 
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  formateur User      @relation("AITrainerDraftCreator", fields: [tenantId, formateurId], references: [tenantId, id], onDelete: Cascade)
-  reviewedBy User? @relation("AITrainerDraftReviewer", fields: [tenantId, reviewedById], references: [tenantId, id], onDelete: Restrict)
-  formation Formation @relation(fields: [tenantId, formationId], references: [tenantId, id], onDelete: Cascade)
-  lesson    Lesson?   @relation(fields: [tenantId, lessonId], references: [tenantId, id], onDelete: Cascade)
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  formateur  User      @relation("AITrainerDraftCreator", fields: [tenantId, formateurId], references: [tenantId, id], onDelete: Cascade)
+  reviewedBy User?     @relation("AITrainerDraftReviewer", fields: [tenantId, reviewedById], references: [tenantId, id], onDelete: Restrict)
+  formation  Formation @relation(fields: [tenantId, formationId], references: [tenantId, id], onDelete: Cascade)
+  lesson     Lesson?   @relation(fields: [tenantId, lessonId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
   @@index([tenantId, formateurId, status, createdAt])
   @@index([tenantId, formationId])
   @@index([tenantId, lessonId])
+}
+
+model Certificate {
+  id               String            @id @default(uuid())
+  tenantId         String
+  enrollmentId     String
+  formationId      String
+  learnerId        String
+  status           CertificateStatus @default(PENDING_VALIDATION)
+  verificationCode String            @unique @default(uuid())
+  filePath         String?
+  requestedAt      DateTime          @default(now())
+  reviewedAt       DateTime?
+  reviewedById     String?
+  rejectionReason  String?
+  issuedAt         DateTime?
+  revokedAt        DateTime?
+  revokedById      String?
+  revocationReason String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [tenantId, formationId, enrollmentId], references: [tenantId, formationId, id], onDelete: Cascade)
+  formation  Formation  @relation(fields: [tenantId, formationId], references: [tenantId, id], onDelete: Cascade)
+
+  learner  User  @relation("CertificateLearner", fields: [tenantId, learnerId], references: [tenantId, id], onDelete: Cascade)
+  reviewer User? @relation("CertificateReviewer", fields: [tenantId, reviewedById], references: [tenantId, id], onDelete: Restrict)
+  revoker  User? @relation("CertificateRevoker", fields: [tenantId, revokedById], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, learnerId, status])
+  @@index([tenantId, formationId, status])
+  @@index([tenantId, enrollmentId])
 }
 
 enum SystemRole {
@@ -630,4 +669,12 @@ enum AITrainerDraftStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+enum CertificateStatus {
+  PENDING_VALIDATION
+  APPROVED
+  REJECTED
+  ISSUED
+  REVOKED
 }

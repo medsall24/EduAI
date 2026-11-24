@@ -111,3 +111,8 @@ Desktop.ini
 *.swp
 *.swo
 *.bak
+
+# --------------------------------------------
+# Certificate files generated locally
+# --------------------------------------------
+/storage/

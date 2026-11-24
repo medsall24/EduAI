@@ -16,6 +16,8 @@ import userRoutes from "./modules/users/user.routes.js";
 import progressRoutes from "./modules/progress/progress.routes.js";
 import quizRoutes from "./modules/quizzes/quiz.routes.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
+import certificateRoutes from "./modules/certificates/certificate.routes.js";
+import certificatePublicRoutes from "./modules/certificates/certificate.public.routes.js";
 
 import { errorHandler } from "./middlewares/error.middleware.js";
 
@@ -92,6 +94,12 @@ app.use("/api", quizRoutes);
 
 // Routes du module IA.
 app.use("/api/ai", aiRoutes);
+
+// Routes publiques de vérification des certificats.
+app.use("/api/certificates/public", certificatePublicRoutes);
+
+// Routes privées de gestion des certificats.
+app.use("/api/certificates", certificateRoutes);
 
 // Gestionnaire central des erreurs, après les routes.
 app.use(errorHandler);

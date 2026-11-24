@@ -11,3 +11,5 @@ node_modules
 .claude/
 .windsurf/
 skills-lock.json
+# Locally generated certificate files
+/storage/
