@@ -18,6 +18,12 @@ import quizRoutes from "./modules/quizzes/quiz.routes.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
 import certificateRoutes from "./modules/certificates/certificate.routes.js";
 import certificatePublicRoutes from "./modules/certificates/certificate.public.routes.js";
+import planRoutes from "./modules/subscriptions/plans/plan.routes.js";
+import pricingRoutes from "./modules/subscriptions/pricing/pricing.routes.js";
+import subscriptionRoutes from "./modules/subscriptions/subscriptions/subscription.routes.js";
+import paymentRoutes from "./modules/subscriptions/payments/payment.routes.js";
+import billingRoutes from "./modules/subscriptions/billing/billing.routes.js";
+import webhookRoutes from "./modules/subscriptions/webhooks/webhook.routes.js";
 
 import { errorHandler } from "./middlewares/error.middleware.js";
 
@@ -45,6 +51,10 @@ app.use(
     credentials: true,
   }),
 );
+
+// Routes Webhooks : elles doivent recevoir le corps brut avant express.json().
+app.use("/api/subscriptions/webhooks", webhookRoutes);
+
 
 // Limitation de la taille des corps JSON.
 app.use(express.json({ limit: "1mb" }));
@@ -100,6 +110,21 @@ app.use("/api/certificates/public", certificatePublicRoutes);
 
 // Routes privées de gestion des certificats.
 app.use("/api/certificates", certificateRoutes);
+
+// Routes de gestion des plans SaaS et Learning.
+app.use("/api/subscriptions/plans", planRoutes);
+
+// Routes de gestion des tarifs SaaS et Learning.
+app.use("/api/subscriptions/pricing", pricingRoutes);
+
+// Routes de gestion des paiements.
+app.use("/api/subscriptions/payments", paymentRoutes);
+
+// Routes de gestion de la facturation et des factures.
+app.use("/api/subscriptions/billing", billingRoutes);
+
+// Gestion des abonnements SaaS et Learning.
+app.use("/api/subscriptions", subscriptionRoutes);
 
 // Gestionnaire central des erreurs, après les routes.
 app.use(errorHandler);

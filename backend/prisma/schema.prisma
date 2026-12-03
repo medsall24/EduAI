@@ -8,33 +8,39 @@ datasource db {
 }
 
 model Tenant {
-  id                 String               @id @default(uuid())
-  name               String
-  slug               String               @unique
-  status             TenantStatus         @default(ACTIVE)
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  categories         Category[]
-  enrollments        Enrollment[]
-  formations         Formation[]
-  lessons            Lesson[]
-  modules            Module[]
-  resources          Resource[]
-  roles              Role[]
-  users              User[]
-  progress           Progress[]
-  quizzes            Quiz[]
-  questions          Question[]
-  options            Option[]
-  quizAttempts       QuizAttempt[]
-  quizAnswers        QuizAnswer[]         @relation("TenantQuizAnswers")
-  aiConversations    AIConversation[]
-  aiUsage            AIUsage[]
-  learningPaths      LearningPath[]
-  learningPathSteps  LearningPathStep[]
-  learningPathOutbox LearningPathOutbox[]
-  aiTrainerDrafts    AITrainerDraft[]
-  certificates       Certificate[]
+  id                    String                 @id @default(uuid())
+  name                  String
+  slug                  String                 @unique
+  status                TenantStatus           @default(ACTIVE)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  categories            Category[]
+  enrollments           Enrollment[]
+  formations            Formation[]
+  lessons               Lesson[]
+  modules               Module[]
+  resources             Resource[]
+  roles                 Role[]
+  users                 User[]
+  progress              Progress[]
+  quizzes               Quiz[]
+  questions             Question[]
+  options               Option[]
+  quizAttempts          QuizAttempt[]
+  quizAnswers           QuizAnswer[]           @relation("TenantQuizAnswers")
+  aiConversations       AIConversation[]
+  aiUsage               AIUsage[]
+  learningPaths         LearningPath[]
+  learningPathSteps     LearningPathStep[]
+  learningPathOutbox    LearningPathOutbox[]
+  aiTrainerDrafts       AITrainerDraft[]
+  certificates          Certificate[]
+  learningPlans         LearningPlan[]
+  learningSubscriptions LearningSubscription[]
+  saasSubscriptions     SaaSSubscription[]
+  // Factures et paiements associés à cette organisation.
+  invoices              Invoice[]
+  payments              Payment[]
 }
 
 model Role {
@@ -71,18 +77,18 @@ model RolePermission {
 }
 
 model User {
-  id                      String           @id @default(uuid())
+  id                      String                 @id @default(uuid())
   tenantId                String?
   roleId                  String?
   systemRole              SystemRole?
   firstName               String
   lastName                String
-  email                   String           @unique
+  email                   String                 @unique
   passwordHash            String
-  isActive                Boolean          @default(true)
-  emailVerified           Boolean          @default(false)
-  createdAt               DateTime         @default(now())
-  updatedAt               DateTime         @updatedAt
+  isActive                Boolean                @default(true)
+  emailVerified           Boolean                @default(false)
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
   enrollments             Enrollment[]
   formations              Formation[]
   sessions                Session[]
@@ -91,8 +97,11 @@ model User {
   aiConversations         AIConversation[]
   aiUsage                 AIUsage[]
   learningPaths           LearningPath[]
-  aiTrainerDrafts         AITrainerDraft[] @relation("AITrainerDraftCreator")
-  aiTrainerReviewedDrafts AITrainerDraft[] @relation("AITrainerDraftReviewer")
+  aiTrainerDrafts         AITrainerDraft[]       @relation("AITrainerDraftCreator")
+  aiTrainerReviewedDrafts AITrainerDraft[]       @relation("AITrainerDraftReviewer")
+  learningSubscriptions   LearningSubscription[]
+  // Factures pédagogiques associées à cet utilisateur.
+  invoices                Invoice[]              @relation("InvoiceBilledUser")
 
   tenant               Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   role                 Role?         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
@@ -565,6 +574,312 @@ model Certificate {
   @@index([tenantId, enrollmentId])
 }
 
+model SaaSPlan {
+  id          String   @id @default(uuid())
+  name        String
+  description String?  @db.Text
+  features    Json?
+  isActive    Boolean  @default(true)
+  isArchived  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  prices        SaaSPlanPrice[]
+  subscriptions SaaSSubscription[]
+
+  @@index([isActive, isArchived])
+}
+
+model SaaSPlanPrice {
+  id            String          @id @default(uuid())
+  planId        String
+  amount        Decimal         @db.Decimal(12, 2)
+  currency      String          @db.VarChar(3)
+  interval      BillingInterval
+  intervalCount Int             @default(1)
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  plan          SaaSPlan           @relation(fields: [planId], references: [id], onDelete: Restrict)
+  subscriptions SaaSSubscription[]
+
+  @@unique([planId, id])
+  @@index([planId, isActive])
+}
+
+model LearningPlan {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?  @db.Text
+  features    Json?
+  isActive    Boolean  @default(true)
+  isArchived  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  prices        LearningPlanPrice[]
+  subscriptions LearningSubscription[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, isActive, isArchived])
+}
+
+model LearningPlanPrice {
+  id            String          @id @default(uuid())
+  tenantId      String
+  planId        String
+  amount        Decimal         @db.Decimal(12, 2)
+  currency      String          @db.VarChar(3)
+  interval      BillingInterval
+  intervalCount Int             @default(1)
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  plan          LearningPlan           @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
+  subscriptions LearningSubscription[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, planId, id])
+  @@index([tenantId, planId, isActive])
+}
+
+model SaaSSubscription {
+  id                 String             @id @default(uuid())
+  tenantId           String
+  planId             String
+  priceId            String
+  status             SubscriptionStatus @default(PENDING)
+  amountSnapshot     Decimal            @db.Decimal(12, 2)
+  currencySnapshot   String             @db.VarChar(3)
+  intervalSnapshot   BillingInterval
+  intervalCount      Int
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean            @default(false)
+  cancelledAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  // Historique des factures générées pour cet abonnement SaaS.
+  invoices           Invoice[]
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   SaaSPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  price  SaaSPlanPrice @relation(fields: [planId, priceId], references: [planId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([tenantId, currentPeriodEnd])
+}
+
+model LearningSubscription {
+  id                 String             @id @default(uuid())
+  tenantId           String
+  userId             String
+  planId             String
+  priceId            String
+  status             SubscriptionStatus @default(PENDING)
+  amountSnapshot     Decimal            @db.Decimal(12, 2)
+  currencySnapshot   String             @db.VarChar(3)
+  intervalSnapshot   BillingInterval
+  intervalCount      Int
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean            @default(false)
+  cancelledAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  // Historique des factures générées pour cet abonnement pédagogique.
+  invoices           Invoice[]
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  plan   LearningPlan      @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
+  price  LearningPlanPrice @relation(fields: [tenantId, planId, priceId], references: [tenantId, planId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId, status])
+  @@index([tenantId, currentPeriodEnd])
+}
+
+// ======================================================
+// FACTURATION — INVOICE
+// Gestion centralisée des factures EDUAI.
+// ======================================================
+
+model Invoice {
+  id       String @id @default(uuid())
+  tenantId String
+
+  // Numéro unique de la facture au sein du tenant.
+  invoiceNumber String
+
+  // Origine de la facture : SaaS ou abonnement pédagogique.
+  type InvoiceType
+
+  // Abonnement concerné : un seul des deux doit être renseigné.
+  saasSubscriptionId     String?
+  learningSubscriptionId String?
+
+  // Utilisateur facturé : principalement pour les abonnements pédagogiques.
+  userId String?
+
+  // Période d'abonnement couverte par cette facture.
+  // Les dates restent nullables pour préserver la compatibilité.
+  periodStart DateTime?
+  periodEnd   DateTime?
+
+  // Informations historiques du client au moment de la facturation.
+  customerNameSnapshot   String
+  customerEmailSnapshot  String?
+  billingAddressSnapshot Json?
+
+  // Montants historiques conservés indépendamment des tarifs actuels.
+  subtotal    Decimal @db.Decimal(12, 2)
+  taxAmount   Decimal @default(0) @db.Decimal(12, 2)
+  totalAmount Decimal @db.Decimal(12, 2)
+  currency    String  @db.VarChar(3)
+
+  // Statut et dates de facturation.
+  status      InvoiceStatus @default(DRAFT)
+  issuedAt    DateTime?
+  dueAt       DateTime?
+  paidAt      DateTime?
+  cancelledAt DateTime?
+
+  // Dates techniques.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relation avec l'organisation propriétaire de la facture.
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  // Relation facultative avec l'abonnement SaaS.
+  saasSubscription SaaSSubscription? @relation(fields: [tenantId, saasSubscriptionId], references: [tenantId, id], onDelete: Restrict)
+
+  // Relation facultative avec l'abonnement pédagogique.
+  learningSubscription LearningSubscription? @relation(fields: [tenantId, learningSubscriptionId], references: [tenantId, id], onDelete: Restrict)
+
+  // Relation facultative avec l'apprenant facturé.
+  billedUser User? @relation("InvoiceBilledUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+
+  // Lignes détaillées et paiements associés à la facture.
+  items    InvoiceItem[]
+  payments Payment[]
+
+  // Contraintes et index pour les recherches.
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, type, status])
+  @@index([tenantId, userId])
+  @@index([tenantId, issuedAt])
+}
+
+// ======================================================
+// FACTURATION — INVOICE ITEM
+// Détail des prestations facturées.
+// ======================================================
+
+model InvoiceItem {
+  id        String @id @default(uuid())
+  tenantId  String
+  invoiceId String
+
+  // Description historique de la prestation facturée.
+  description String @db.Text
+
+  // Quantité et prix au moment de la facturation.
+  quantity  Int     @default(1)
+  unitPrice Decimal @db.Decimal(12, 2)
+
+  // Informations fiscales appliquées à cette ligne.
+  taxRate   Decimal @default(0) @db.Decimal(5, 2)
+  taxAmount Decimal @default(0) @db.Decimal(12, 2)
+
+  // Montant total historique de la ligne.
+  lineTotal Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+
+  // Relation avec la facture correspondante.
+  invoice Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+
+  // Index pour retrouver rapidement les lignes d'une facture.
+  @@index([tenantId, invoiceId])
+}
+
+// ======================================================
+// PAIEMENTS — PAYMENT
+// Historique des transactions et tentatives de paiement.
+// Aucun fournisseur réel n'est intégré à ce stade.
+// ======================================================
+
+model Payment {
+  id        String @id @default(uuid())
+  tenantId  String
+  invoiceId String
+
+  // Montant et devise de la transaction.
+  amount   Decimal @db.Decimal(12, 2)
+  currency String  @db.VarChar(3)
+
+  // Statut de la transaction.
+  status PaymentStatus @default(PENDING)
+
+  // Référence facultative vers le moyen de paiement utilisé.
+  paymentMethodId String?
+
+  // Fournisseur technique utilisé ultérieurement.
+  providerCode      String?
+  providerReference String?
+
+  // Clé d'idempotence propre à chaque organisation.
+  idempotencyKey String?
+
+  // Informations de suivi et d'échec.
+  failureReason String?   @db.Text
+  paidAt        DateTime?
+  failedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relation avec le tenant propriétaire du paiement.
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  // Relation avec la facture concernée.
+  invoice Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+
+  // Contraintes et index.
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@unique([providerCode, providerReference])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, invoiceId])
+}
+
+model PaymentWebhookEvent {
+  id           String                    @id @default(uuid()) @db.Uuid
+  providerCode String
+  eventId      String
+  eventType    String
+  payload      Json
+  status       PaymentWebhookEventStatus @default(RECEIVED)
+  attempts     Int                       @default(0)
+  receivedAt   DateTime                  @default(now())
+  processedAt  DateTime?
+  lastError    String?                   @db.Text
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+
+  @@unique([providerCode, eventId])
+  @@index([providerCode, status, receivedAt])
+  @@index([status, receivedAt])
+}
+
 enum SystemRole {
   SUPER_ADMIN
 }
@@ -677,4 +992,53 @@ enum CertificateStatus {
   REJECTED
   ISSUED
   REVOKED
+}
+
+enum BillingInterval {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+  SUSPENDED
+}
+
+// Type d'abonnement à l'origine de la facture.
+enum InvoiceType {
+  SAAS
+  LEARNING
+}
+
+// Cycle de vie d'une facture.
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+// Cycle de vie d'un paiement.
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentWebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  IGNORED
 }

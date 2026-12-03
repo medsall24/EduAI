@@ -194,7 +194,84 @@ const permissions = [
   {
   name: "ai.trainer",
   description: "Utiliser les outils IA d'assistance pédagogique aux formateurs",
+  },
+
+  // Permissions de gestion des offres pédagogiques.
+  {
+    name: "learning_plan.read",
+    description: "Consulter les offres pédagogiques",
+  },
+  {
+    name: "learning_plan.create",
+    description: "Créer une offre pédagogique",
+  },
+  {
+    name: "learning_plan.update",
+    description: "Modifier une offre pédagogique",
+  },
+  {
+    name: "learning_plan.archive",
+    description: "Archiver une offre pédagogique",
+  },
+
+  // Permissions de gestion des abonnements pédagogiques.
+  {
+    name: "learning_subscription.read",
+    description: "Consulter les abonnements pédagogiques",
+  },
+  {
+    name: "learning_subscription.create",
+    description: "Créer un abonnement pédagogique pour un apprenant",
+  },
+  {
+    name: "learning_subscription.cancel",
+    description: "Annuler un abonnement pédagogique",
+  },
+
+  // Permissions de consultation des factures.
+  {
+    name: "invoice.read",
+    description: "Consulter les factures",
+  },
+
+  // Permissions de consultation des paiements.
+  {
+    name: "payment.read",
+    description: "Consulter les paiements",
+  },
+
+  // Permissions réservées à l'administration globale EDUAI.
+{
+  name: "saas_plan.read",
+  description: "Consulter les plans SaaS.",
 },
+{
+  name: "saas_plan.create",
+  description: "Créer un plan SaaS.",
+},
+{
+  name: "saas_plan.update",
+  description: "Modifier un plan SaaS.",
+},
+{
+  name: "saas_plan.archive",
+  description: "Archiver un plan SaaS.",
+},
+
+  // Permissions de gestion des factures.
+  {
+    name: "invoice.issue",
+    description: "Émettre une facture",
+  },
+  {
+    name: "invoice.cancel",
+    description: "Annuler une facture",
+  },
+  {
+    name: "invoice.statistics",
+    description: "Consulter les statistiques de facturation",
+  },
+
 ];
 
 // Fonction principale de synchronisation des permissions RBAC.
@@ -217,10 +294,16 @@ const main = async (): Promise<void> => {
   // Les permissions sont définies une seule fois puis appliquées
   // à chaque rôle correspondant dans tous les tenants.
   const rolePermissions: Record<string, string[]> = {
-    // Le TENANT_ADMIN dispose de toutes les permissions disponibles.
-    TENANT_ADMIN: permissions.map(
-      (permission) => permission.name,
-    ),
+    
+// Le TENANT_ADMIN dispose de toutes les permissions
+// applicatives, sauf celles réservées à l'administration
+// globale de la plateforme EDUAI.
+TENANT_ADMIN: permissions
+  .filter(
+    (permission) => !permission.name.startsWith("saas_plan."),
+  )
+  .map((permission) => permission.name),
+
 
     // Le FORMATEUR peut gérer les formations,
     // modules, leçons et ressources.
@@ -284,6 +367,11 @@ const main = async (): Promise<void> => {
       "certificate.read",
       "certificate.request",
       "certificate.download",
+      // Consultation des offres et des informations financières personnelles.
+      "learning_plan.read",
+      "learning_subscription.read",
+      "invoice.read",
+      "payment.read",
     ],
   };
 
@@ -361,7 +449,7 @@ const main = async (): Promise<void> => {
         });
       }
     }
-
+  }
   // Confirmation de la synchronisation des permissions.
   console.log(
     `${permissions.length} permissions RBAC synchronisées pour tous les rôles concernés.`,
@@ -377,7 +465,7 @@ main()
     );
     process.exit(1);
   })
-  .finally(async () => {
+    .finally(async () => {
     // Fermeture propre de la connexion Prisma.
     await prisma.$disconnect();
-  })};
+  });
