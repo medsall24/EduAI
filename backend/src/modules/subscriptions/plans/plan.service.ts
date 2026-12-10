@@ -14,9 +14,13 @@
 import { Prisma } from "../../../generated/prisma/client.js";
 import { prisma } from "../../../config/prisma.js";
 import { AppError } from "../../../errors/app-error.js";
+
 import type {
   SubscriptionUserContext,
 } from "../shared/subscription.types.js";
+
+import { translate } from "../../i18n/i18n.service.js";
+import type { SupportedLocale } from "../../i18n/i18n.types.js";
 
 // -----------------------------------------------------------------------------
 // TYPES
@@ -35,6 +39,23 @@ type UpdatePlanInput = {
 };
 
 // -----------------------------------------------------------------------------
+// OUTILS DE TRADUCTION
+// -----------------------------------------------------------------------------
+
+/**
+ * Traduit un message du module des plans selon la langue demandée.
+ */
+function getErrorMessage(
+  key: string,
+  locale: SupportedLocale,
+): string {
+  return translate(
+    `subscriptions.plans.${key}` as Parameters<typeof translate>[0],
+    locale,
+  );
+}
+
+// -----------------------------------------------------------------------------
 // CONTRÔLES D'ACCÈS
 // -----------------------------------------------------------------------------
 
@@ -42,13 +63,19 @@ type UpdatePlanInput = {
  * Vérifie que l'utilisateur est un SUPER_ADMIN.
  * Cette vérification est utilisée pour les opérations SaaS.
  */
-function assertSuperAdmin(user: SubscriptionUserContext): void {
+function assertSuperAdmin(
+  user: SubscriptionUserContext,
+  locale: SupportedLocale,
+): void {
   if (
     user.systemRole !== "SUPER_ADMIN" ||
     user.tenantId !== null ||
     user.roleId !== null
   ) {
-    throw new AppError(403, "Accès réservé au super administrateur.");
+    throw new AppError(
+      403,
+      getErrorMessage("accessSuperAdminOnly", locale),
+    );
   }
 }
 
@@ -58,13 +85,17 @@ function assertSuperAdmin(user: SubscriptionUserContext): void {
  */
 async function assertTenantAdmin(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ): Promise<string> {
   if (
     user.systemRole !== null ||
     !user.tenantId ||
     !user.roleId
   ) {
-    throw new AppError(403, "Contexte utilisateur invalide pour cette opération.");
+    throw new AppError(
+      403,
+      getErrorMessage("invalidUserContext", locale),
+    );
   }
 
   const role = await prisma.role.findFirst({
@@ -78,7 +109,10 @@ async function assertTenantAdmin(
   });
 
   if (!role || role.name !== "TENANT_ADMIN") {
-    throw new AppError(403, "Seul l'administrateur du tenant peut gérer les plans.");
+    throw new AppError(
+      403,
+      getErrorMessage("tenantAdminOnly", locale),
+    );
   }
 
   return user.tenantId;
@@ -106,8 +140,9 @@ function toJsonFeatures(
 export async function createSaaSPlan(
   user: SubscriptionUserContext,
   data: CreatePlanInput,
+  locale: SupportedLocale,
 ) {
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   return prisma.saaSPlan.create({
     data: {
@@ -125,8 +160,9 @@ export async function createSaaSPlan(
  */
 export async function listSaaSPlans(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ) {
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   return prisma.saaSPlan.findMany({
     where: {
@@ -155,8 +191,9 @@ export async function listSaaSPlans(
 export async function getSaaSPlan(
   user: SubscriptionUserContext,
   planId: string,
+  locale: SupportedLocale,
 ) {
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   const plan = await prisma.saaSPlan.findUnique({
     where: { id: planId },
@@ -170,7 +207,10 @@ export async function getSaaSPlan(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan SaaS introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("saasPlanNotFound", locale),
+    );
   }
 
   return plan;
@@ -184,8 +224,9 @@ export async function updateSaaSPlan(
   user: SubscriptionUserContext,
   planId: string,
   data: UpdatePlanInput,
+  locale: SupportedLocale,
 ) {
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   const existingPlan = await prisma.saaSPlan.findUnique({
     where: { id: planId },
@@ -196,11 +237,17 @@ export async function updateSaaSPlan(
   });
 
   if (!existingPlan) {
-    throw new AppError(404, "Plan SaaS introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("saasPlanNotFound", locale),
+    );
   }
 
   if (existingPlan.isArchived) {
-    throw new AppError(409, "Un plan archivé ne peut plus être modifié.");
+    throw new AppError(
+      409,
+      getErrorMessage("archivedPlanCannotUpdate", locale),
+    );
   }
 
   return prisma.saaSPlan.update({
@@ -223,8 +270,9 @@ export async function updateSaaSPlan(
 export async function archiveSaaSPlan(
   user: SubscriptionUserContext,
   planId: string,
+  locale: SupportedLocale,
 ) {
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   const existingPlan = await prisma.saaSPlan.findUnique({
     where: { id: planId },
@@ -235,11 +283,17 @@ export async function archiveSaaSPlan(
   });
 
   if (!existingPlan) {
-    throw new AppError(404, "Plan SaaS introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("saasPlanNotFound", locale),
+    );
   }
 
   if (existingPlan.isArchived) {
-    throw new AppError(409, "Ce plan est déjà archivé.");
+    throw new AppError(
+      409,
+      getErrorMessage("planAlreadyArchived", locale),
+    );
   }
 
   return prisma.saaSPlan.update({
@@ -261,8 +315,9 @@ export async function archiveSaaSPlan(
 export async function createLearningPlan(
   user: SubscriptionUserContext,
   data: CreatePlanInput,
+  locale: SupportedLocale,
 ) {
-  const tenantId = await assertTenantAdmin(user);
+  const tenantId = await assertTenantAdmin(user, locale);
 
   return prisma.learningPlan.create({
     data: {
@@ -281,9 +336,13 @@ export async function createLearningPlan(
  */
 export async function listLearningPlans(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ) {
   if (user.systemRole !== null || !user.tenantId) {
-    throw new AppError(403, "Cette opération nécessite un contexte de tenant.");
+    throw new AppError(
+      403,
+      getErrorMessage("tenantContextRequired", locale),
+    );
   }
 
   return prisma.learningPlan.findMany({
@@ -314,9 +373,13 @@ export async function listLearningPlans(
 export async function getLearningPlan(
   user: SubscriptionUserContext,
   planId: string,
+  locale: SupportedLocale,
 ) {
   if (user.systemRole !== null || !user.tenantId) {
-    throw new AppError(403, "Cette opération nécessite un contexte de tenant.");
+    throw new AppError(
+      403,
+      getErrorMessage("tenantContextRequired", locale),
+    );
   }
 
   const plan = await prisma.learningPlan.findFirst({
@@ -334,7 +397,10 @@ export async function getLearningPlan(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan Learning introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("learningPlanNotFound", locale),
+    );
   }
 
   return plan;
@@ -348,8 +414,9 @@ export async function updateLearningPlan(
   user: SubscriptionUserContext,
   planId: string,
   data: UpdatePlanInput,
+  locale: SupportedLocale,
 ) {
-  const tenantId = await assertTenantAdmin(user);
+  const tenantId = await assertTenantAdmin(user, locale);
 
   const existingPlan = await prisma.learningPlan.findFirst({
     where: {
@@ -363,11 +430,17 @@ export async function updateLearningPlan(
   });
 
   if (!existingPlan) {
-    throw new AppError(404, "Plan Learning introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("learningPlanNotFound", locale),
+    );
   }
 
   if (existingPlan.isArchived) {
-    throw new AppError(409, "Un plan archivé ne peut plus être modifié.");
+    throw new AppError(
+      409,
+      getErrorMessage("archivedPlanCannotUpdate", locale),
+    );
   }
 
   return prisma.learningPlan.updateMany({
@@ -394,8 +467,9 @@ export async function updateLearningPlan(
 export async function archiveLearningPlan(
   user: SubscriptionUserContext,
   planId: string,
+  locale: SupportedLocale,
 ) {
-  const tenantId = await assertTenantAdmin(user);
+  const tenantId = await assertTenantAdmin(user, locale);
 
   const existingPlan = await prisma.learningPlan.findFirst({
     where: {
@@ -409,11 +483,17 @@ export async function archiveLearningPlan(
   });
 
   if (!existingPlan) {
-    throw new AppError(404, "Plan Learning introuvable.");
+    throw new AppError(
+      404,
+      getErrorMessage("learningPlanNotFound", locale),
+    );
   }
 
   if (existingPlan.isArchived) {
-    throw new AppError(409, "Ce plan est déjà archivé.");
+    throw new AppError(
+      409,
+      getErrorMessage("planAlreadyArchived", locale),
+    );
   }
 
   return prisma.learningPlan.updateMany({
@@ -428,5 +508,3 @@ export async function archiveLearningPlan(
     },
   });
 }
-
-

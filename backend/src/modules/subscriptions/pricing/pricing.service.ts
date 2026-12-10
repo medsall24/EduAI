@@ -35,6 +35,7 @@ function assertSuperAdmin(user: SubscriptionUserContext): void {
     throw new AppError(
       403,
       "Seul un administrateur système peut gérer les tarifs SaaS.",
+      "subscriptions.pricing.saasAdminOnly",
     );
   }
 }
@@ -54,11 +55,13 @@ function assertTenantUser(
     throw new AppError(
       403,
       "Un contexte utilisateur valide est nécessaire pour cette opération.",
+      "subscriptions.pricing.tenantContextRequired",
     );
   }
 
   return user.tenantId;
 }
+
 /**
  * Vérifie que l'utilisateur possède le rôle TENANT_ADMIN.
  * Les identifiants sont vérifiés explicitement avant la requête Prisma.
@@ -75,6 +78,7 @@ async function assertTenantAdmin(
     throw new AppError(
       403,
       "Un contexte utilisateur valide est nécessaire pour cette opération.",
+      "subscriptions.pricing.tenantContextRequired",
     );
   }
 
@@ -86,7 +90,7 @@ async function assertTenantAdmin(
   const role = await prisma.role.findFirst({
     where: {
       id: roleId,
-      tenantId: tenantId,
+      tenantId,
       name: "TENANT_ADMIN",
     },
     select: {
@@ -98,6 +102,7 @@ async function assertTenantAdmin(
     throw new AppError(
       403,
       "Seul un administrateur du tenant peut gérer les tarifs Learning.",
+      "subscriptions.pricing.learningAdminOnly",
     );
   }
 }
@@ -122,7 +127,11 @@ export async function listSaaSPrices(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan SaaS introuvable.");
+    throw new AppError(
+      404,
+      "Plan SaaS introuvable.",
+      "subscriptions.pricing.saasPlanNotFound",
+    );
   }
 
   return prisma.saaSPlanPrice.findMany({
@@ -147,7 +156,11 @@ export async function createSaaSPrice(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan SaaS introuvable.");
+    throw new AppError(
+      404,
+      "Plan SaaS introuvable.",
+      "subscriptions.pricing.saasPlanNotFound",
+    );
   }
 
   return prisma.saaSPlanPrice.create({
@@ -186,6 +199,7 @@ export async function deactivateSaaSPrice(
     throw new AppError(
       404,
       "Tarif SaaS introuvable ou déjà désactivé.",
+      "subscriptions.pricing.saasPriceUnavailable",
     );
   }
 
@@ -207,7 +221,8 @@ export async function listLearningPrices(
   user: SubscriptionUserContext,
   planId: string,
 ) {
-    const tenantId = assertTenantUser(user);
+  const tenantId = assertTenantUser(user);
+
   const plan = await prisma.learningPlan.findFirst({
     where: {
       id: planId,
@@ -219,7 +234,11 @@ export async function listLearningPrices(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan Learning introuvable.");
+    throw new AppError(
+      404,
+      "Plan Learning introuvable.",
+      "subscriptions.pricing.learningPlanNotFound",
+    );
   }
 
   return prisma.learningPlanPrice.findMany({
@@ -253,7 +272,11 @@ export async function createLearningPrice(
   });
 
   if (!plan) {
-    throw new AppError(404, "Plan Learning introuvable.");
+    throw new AppError(
+      404,
+      "Plan Learning introuvable.",
+      "subscriptions.pricing.learningPlanNotFound",
+    );
   }
 
   return prisma.learningPlanPrice.create({
@@ -296,6 +319,7 @@ export async function deactivateLearningPrice(
     throw new AppError(
       404,
       "Tarif Learning introuvable ou déjà désactivé.",
+      "subscriptions.pricing.learningPriceUnavailable",
     );
   }
 

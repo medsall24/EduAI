@@ -6,6 +6,7 @@
 
 import type { PaymentProvider } from "./payment-provider.interface.js";
 import { AppError } from "../../../errors/app-error.js";
+
 export class PaymentProviderRegistry {
   private readonly providers = new Map<string, PaymentProvider>();
 
@@ -13,13 +14,18 @@ export class PaymentProviderRegistry {
     const code = provider.code.trim().toLowerCase();
 
     if (!code) {
-      throw new AppError(500, "Le code du fournisseur est obligatoire.");
+      throw new AppError(
+        500,
+        "Le code du fournisseur est obligatoire.",
+        "subscriptions.providers.codeRequired",
+      );
     }
 
     if (this.providers.has(code)) {
       throw new AppError(
         409,
         `Le fournisseur ${code} est déjà enregistré.`,
+        "subscriptions.providers.alreadyRegistered",
       );
     }
 
@@ -33,6 +39,7 @@ export class PaymentProviderRegistry {
       throw new AppError(
         404,
         `Le fournisseur de paiement "${code}" est introuvable.`,
+        "subscriptions.providers.notFound",
       );
     }
 

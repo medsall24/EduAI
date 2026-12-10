@@ -46,7 +46,10 @@ import {
  */
 function getUserContext(req: Request) {
   if (!req.user) {
-    throw new AppError(401, "Authentification requise.");
+    throw new AppError(
+  401,
+  "subscriptions.payments.authenticationRequired",
+);
   }
 
   return req.user;
@@ -62,7 +65,10 @@ function validatePaymentId(req: Request): string {
   const result = paymentIdSchema.safeParse(req.params);
 
   if (!result.success) {
-    throw new AppError(400, "Identifiant de paiement invalide.");
+   throw new AppError(
+  400,
+  "subscriptions.payments.invalidPaymentId",
+);
   }
 
   return result.data.paymentId;
@@ -96,7 +102,10 @@ export async function createPaymentController(
     const validation = createPaymentSchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError(400, "Données de création du paiement invalides.");
+      throw new AppError(
+  400,
+  "subscriptions.payments.invalidCreationData",
+);
     }
 
     // Appeler le service métier avec le contexte et les données validées.
@@ -108,7 +117,7 @@ export async function createPaymentController(
     // Retourner la demande de paiement créée.
     res.status(201).json({
       success: true,
-      message: "Demande de paiement créée avec succès.",
+      message: "subscriptions.payments.created",
       data,
     });
   } catch (error) {
@@ -149,7 +158,7 @@ export async function getPaymentController(
     // Retourner les détails du paiement.
     res.status(200).json({
       success: true,
-      message: "Paiement récupéré avec succès.",
+      message: "subscriptions.payments.retrieved",
       data,
     });
   } catch (error) {
@@ -185,7 +194,10 @@ export async function listPaymentsController(
     const validation = listPaymentsQuerySchema.safeParse(req.query);
 
     if (!validation.success) {
-      throw new AppError(400, "Paramètres de recherche des paiements invalides.");
+      throw new AppError(
+  400,
+  "subscriptions.payments.invalidQueryParams",
+);
     }
 
     // Récupérer les paiements accessibles à l'utilisateur connecté.
@@ -197,7 +209,7 @@ export async function listPaymentsController(
     // Retourner la liste des paiements.
     res.status(200).json({
       success: true,
-      message: "Liste des paiements récupérée avec succès.",
+      message: "subscriptions.payments.listed",
       data,
     });
   } catch (error) {

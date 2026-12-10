@@ -12,15 +12,32 @@
  * - Consulter les abonnements.
  * - Gérer les demandes d'annulation.
  * - Garantir l'isolation des données entre les tenants.
+ * - Fournir des messages d'erreur multilingues (FR, EN, AR).
  */
 
 import { prisma } from "../../../config/prisma.js";
 import { AppError } from "../../../errors/app-error.js";
+import { translate } from "../../i18n/i18n.service.js";
+import type { SupportedLocale } from "../../i18n/i18n.types.js";
 import type { SubscriptionUserContext } from "../shared/subscription.types.js";
 import type {
   CreateSaaSSubscriptionInput,
   CreateLearningSubscriptionInput,
 } from "./subscription.schema.js";
+
+// -----------------------------------------------------------------------------
+// INTERNATIONALISATION
+// -----------------------------------------------------------------------------
+
+/**
+ * Récupère un message traduit depuis le dictionnaire subscriptions.
+ */
+function t(key: string, locale: SupportedLocale): string {
+  return translate(
+    `subscriptions.${key}` as Parameters<typeof translate>[0],
+    locale,
+  );
+}
 
 // -----------------------------------------------------------------------------
 // CONTRÔLES D'ACCÈS
@@ -34,28 +51,31 @@ import type {
  *
  * @throws AppError 403 si l'utilisateur ne possède pas les droits nécessaires.
  */
-function assertSuperAdmin(user: SubscriptionUserContext): void {
+function assertSuperAdmin(
+  user: SubscriptionUserContext,
+  locale: SupportedLocale,
+): void {
   if (
     user.systemRole !== "SUPER_ADMIN" ||
     user.tenantId !== null ||
     user.roleId !== null
   ) {
-    throw new AppError(403, "Accès réservé au super administrateur.");
+    throw new AppError(403, t("accessSuperAdminOnly", locale));
   }
 }
 
 /**
  * Vérifie que l'utilisateur appartient à un tenant.
  *
- * Cette vérification garantit que l'utilisateur possède un contexte
- * organisationnel valide avant toute opération sur les données Learning.
- *
  * @returns L'identifiant du tenant de l'utilisateur.
  * @throws AppError 403 si le contexte utilisateur est invalide.
  */
-function assertTenantUser(user: SubscriptionUserContext): string {
+function assertTenantUser(
+  user: SubscriptionUserContext,
+  locale: SupportedLocale,
+): string {
   if (user.systemRole !== null || !user.tenantId || !user.roleId) {
-    throw new AppError(403, "Contexte utilisateur invalide.");
+    throw new AppError(403, t("invalidUserContext", locale));
   }
 
   return user.tenantId;
@@ -64,16 +84,14 @@ function assertTenantUser(user: SubscriptionUserContext): string {
 /**
  * Vérifie que l'utilisateur est administrateur de son tenant.
  *
- * Le rôle est récupéré depuis la base de données et vérifié avec le tenant
- * auquel appartient l'utilisateur.
- *
  * @returns L'identifiant du tenant.
  * @throws AppError 403 si l'utilisateur n'est pas administrateur.
  */
 async function assertTenantAdmin(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ): Promise<string> {
-  const tenantId = assertTenantUser(user);
+  const tenantId = assertTenantUser(user, locale);
 
   const role = await prisma.role.findFirst({
     where: {
@@ -84,10 +102,7 @@ async function assertTenantAdmin(
   });
 
   if (!role || role.name !== "TENANT_ADMIN") {
-    throw new AppError(
-      403,
-      "Seul l'administrateur du tenant peut gérer les abonnements.",
-    );
+    throw new AppError(403, t("tenantAdminOnly", locale));
   }
 
   return tenantId;
@@ -106,8 +121,9 @@ async function assertTenantAdmin(
  */
 async function getLearningSubscriptionScope(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ) {
-  const tenantId = assertTenantUser(user);
+  const tenantId = assertTenantUser(user, locale);
 
   const role = await prisma.role.findFirst({
     where: {
@@ -118,7 +134,7 @@ async function getLearningSubscriptionScope(
   });
 
   if (!role) {
-    throw new AppError(403, "Rôle utilisateur introuvable.");
+    throw new AppError(403, t("roleNotFound", locale));
   }
 
   // L'administrateur peut consulter les abonnements de son organisation.
@@ -134,10 +150,7 @@ async function getLearningSubscriptionScope(
     };
   }
 
-  throw new AppError(
-    403,
-    "Vous ne disposez pas des droits nécessaires pour consulter ces abonnements.",
-  );
+  throw new AppError(403, t("subscriptionScopeDenied", locale));
 }
 
 // -----------------------------------------------------------------------------
@@ -160,9 +173,10 @@ async function getLearningSubscriptionScope(
 export async function createSaaSSubscription(
   user: SubscriptionUserContext,
   data: CreateSaaSSubscriptionInput,
+  locale: SupportedLocale,
 ) {
   // Seul le super administrateur peut créer un abonnement SaaS.
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   // Vérifier l'existence et le statut de l'organisation concernée.
   const tenant = await prisma.tenant.findUnique({
@@ -171,11 +185,11 @@ export async function createSaaSSubscription(
   });
 
   if (!tenant) {
-    throw new AppError(404, "Organisation introuvable.");
+    throw new AppError(404, t("tenantNotFound", locale));
   }
 
   if (tenant.status !== "ACTIVE") {
-    throw new AppError(409, "Cette organisation n'est pas active.");
+    throw new AppError(409, t("tenantInactive", locale));
   }
 
   // Récupérer le tarif demandé ainsi que le plan SaaS associé.
@@ -185,12 +199,12 @@ export async function createSaaSSubscription(
   });
 
   if (!price || !price.isActive) {
-    throw new AppError(404, "Tarif SaaS introuvable ou inactif.");
+    throw new AppError(404, t("saasPriceUnavailable", locale));
   }
 
   // Refuser la souscription si le plan est désactivé ou archivé.
   if (!price.plan.isActive || price.plan.isArchived) {
-    throw new AppError(409, "Le plan SaaS n'est plus disponible.");
+    throw new AppError(409, t("saasPlanUnavailable", locale));
   }
 
   // Créer l'abonnement en attente de son activation.
@@ -222,19 +236,14 @@ export async function createSaaSSubscription(
  * Crée un abonnement Learning pour un apprenant.
  *
  * Seul l'administrateur du tenant peut effectuer cette opération.
- *
- * Les vérifications portent sur :
- * - L'appartenance de l'apprenant au tenant.
- * - L'activité du compte de l'apprenant.
- * - L'appartenance et la disponibilité du tarif.
- * - La disponibilité du plan pédagogique.
  */
 export async function createLearningSubscription(
   user: SubscriptionUserContext,
   data: CreateLearningSubscriptionInput,
+  locale: SupportedLocale,
 ) {
   // Vérifier les droits de l'administrateur et récupérer son tenant.
-  const tenantId = await assertTenantAdmin(user);
+  const tenantId = await assertTenantAdmin(user, locale);
 
   // Vérifier que l'apprenant appartient bien au même tenant.
   const learner = await prisma.user.findFirst({
@@ -248,10 +257,7 @@ export async function createLearningSubscription(
   });
 
   if (!learner) {
-    throw new AppError(
-      404,
-      "Apprenant introuvable dans cette organisation.",
-    );
+    throw new AppError(404, t("learnerNotFound", locale));
   }
 
   // Récupérer un tarif actif appartenant au tenant concerné.
@@ -265,12 +271,12 @@ export async function createLearningSubscription(
   });
 
   if (!price) {
-    throw new AppError(404, "Tarif Learning introuvable ou inactif.");
+    throw new AppError(404, t("learningPriceUnavailable", locale));
   }
 
   // Vérifier que le plan pédagogique est toujours disponible.
   if (!price.plan.isActive || price.plan.isArchived) {
-    throw new AppError(409, "Cette offre pédagogique n'est plus disponible.");
+    throw new AppError(409, t("learningPlanUnavailable", locale));
   }
 
   // Créer l'abonnement Learning avec un statut initial PENDING.
@@ -313,19 +319,13 @@ export async function createLearningSubscription(
  * Récupère la liste complète des abonnements SaaS.
  *
  * Cette opération est réservée au SUPER_ADMIN.
- *
- * Les informations retournées comprennent :
- * - L'organisation concernée.
- * - Le plan souscrit.
- * - Le tarif appliqué.
- *
- * Les abonnements sont classés du plus récent au plus ancien.
  */
 export async function listSaaSSubscriptions(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ) {
   // Vérifier les droits du super administrateur.
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   return prisma.saaSSubscription.findMany({
     include: {
@@ -340,17 +340,17 @@ export async function listSaaSSubscriptions(
 /**
  * Récupère les détails d'un abonnement SaaS.
  *
- * Les factures associées sont également incluses pour permettre
- * de consulter l'historique de facturation.
+ * Les factures associées sont également incluses.
  *
  * @throws AppError 404 si l'abonnement n'existe pas.
  */
 export async function getSaaSSubscription(
   user: SubscriptionUserContext,
   subscriptionId: string,
+  locale: SupportedLocale,
 ) {
   // Seul le super administrateur peut consulter un abonnement SaaS.
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   const subscription = await prisma.saaSSubscription.findUnique({
     where: { id: subscriptionId },
@@ -363,7 +363,7 @@ export async function getSaaSSubscription(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement SaaS introuvable.");
+    throw new AppError(404, t("saasSubscriptionNotFound", locale));
   }
 
   return subscription;
@@ -376,17 +376,15 @@ export async function getSaaSSubscription(
 /**
  * Récupère les abonnements Learning accessibles à l'utilisateur.
  *
- * Les données sont filtrées selon le rôle :
  * - TENANT_ADMIN : tous les abonnements de son tenant.
  * - APPRENANT : uniquement ses propres abonnements.
- *
- * Les résultats sont classés du plus récent au plus ancien.
  */
 export async function listLearningSubscriptions(
   user: SubscriptionUserContext,
+  locale: SupportedLocale,
 ) {
   // Déterminer les données auxquelles l'utilisateur peut accéder.
-  const scope = await getLearningSubscriptionScope(user);
+  const scope = await getLearningSubscriptionScope(user, locale);
 
   return prisma.learningSubscription.findMany({
     where: scope,
@@ -413,15 +411,14 @@ export async function listLearningSubscriptions(
  * à son propre identifiant utilisateur.
  *
  * Les factures associées sont également incluses.
- *
- * @throws AppError 404 si l'abonnement n'est pas accessible ou introuvable.
  */
 export async function getLearningSubscription(
   user: SubscriptionUserContext,
   subscriptionId: string,
+  locale: SupportedLocale,
 ) {
   // Appliquer les restrictions d'accès correspondant au rôle.
-  const scope = await getLearningSubscriptionScope(user);
+  const scope = await getLearningSubscriptionScope(user, locale);
 
   const subscription = await prisma.learningSubscription.findFirst({
     where: {
@@ -444,7 +441,7 @@ export async function getLearningSubscription(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement Learning introuvable.");
+    throw new AppError(404, t("learningSubscriptionNotFound", locale));
   }
 
   return subscription;
@@ -457,23 +454,19 @@ export async function getLearningSubscription(
 /**
  * Annule un abonnement SaaS.
  *
- * Deux comportements sont possibles :
- *
  * 1. Si l'abonnement est ACTIVE et possède une période en cours :
  *    l'annulation est programmée à la fin de cette période.
  *
  * 2. Dans les autres cas :
  *    l'abonnement est immédiatement marqué comme CANCELLED.
- *
- * Les abonnements déjà annulés ou expirés ne peuvent pas être annulés
- * une seconde fois.
  */
 export async function cancelSaaSSubscription(
   user: SubscriptionUserContext,
   subscriptionId: string,
+  locale: SupportedLocale,
 ) {
   // L'annulation d'un abonnement SaaS est réservée au SUPER_ADMIN.
-  assertSuperAdmin(user);
+  assertSuperAdmin(user, locale);
 
   // Vérifier l'existence de l'abonnement.
   const subscription = await prisma.saaSSubscription.findUnique({
@@ -481,12 +474,12 @@ export async function cancelSaaSSubscription(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement SaaS introuvable.");
+    throw new AppError(404, t("saasSubscriptionNotFound", locale));
   }
 
   // Empêcher une nouvelle annulation d'un abonnement déjà terminé.
   if (["CANCELLED", "EXPIRED"].includes(subscription.status)) {
-    throw new AppError(409, "Cet abonnement ne peut plus être annulé.");
+    throw new AppError(409, t("subscriptionCannotCancel", locale));
   }
 
   // Déterminer si l'annulation doit être reportée à la fin de la période.
@@ -522,9 +515,10 @@ export async function cancelSaaSSubscription(
 export async function cancelLearningSubscription(
   user: SubscriptionUserContext,
   subscriptionId: string,
+  locale: SupportedLocale,
 ) {
   // Vérifier les droits de l'administrateur et récupérer son tenant.
-  const tenantId = await assertTenantAdmin(user);
+  const tenantId = await assertTenantAdmin(user, locale);
 
   // Rechercher l'abonnement dans le tenant concerné uniquement.
   const subscription = await prisma.learningSubscription.findFirst({
@@ -535,12 +529,12 @@ export async function cancelLearningSubscription(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement Learning introuvable.");
+    throw new AppError(404, t("learningSubscriptionNotFound", locale));
   }
 
   // Empêcher l'annulation d'un abonnement déjà terminé.
   if (["CANCELLED", "EXPIRED"].includes(subscription.status)) {
-    throw new AppError(409, "Cet abonnement ne peut plus être annulé.");
+    throw new AppError(409, t("subscriptionCannotCancel", locale));
   }
 
   // Déterminer si l'annulation doit être différée.

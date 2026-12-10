@@ -7,7 +7,7 @@
  * - Recevoir les requêtes HTTP liées aux tarifs.
  * - Valider les paramètres et les données avec Zod.
  * - Appeler les fonctions du service Pricing.
- * - Retourner des réponses JSON uniformes.
+ * - Retourner des réponses JSON uniformes et multilingues.
  * - Transmettre les erreurs au middleware centralisé.
  */
 
@@ -18,6 +18,9 @@ import type {
 } from "express";
 
 import { AppError } from "../../../errors/app-error.js";
+import { translate } from "../../i18n/i18n.service.js";
+
+import type { SupportedLocale } from "../../i18n/i18n.types.js";
 
 import {
   createPriceSchema,
@@ -34,6 +37,21 @@ import {
   deactivateLearningPrice,
 } from "./pricing.service.js";
 
+/**
+ * Récupère la langue de la requête.
+ * Utilise le français par défaut si le contexte i18n est absent
+ * ou contient une langue non prise en charge.
+ */
+function getRequestLocale(res: Response): SupportedLocale {
+  const locale = res.locals?.locale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return "fr";
+}
+
 // -----------------------------------------------------------------------------
 // OUTILS DE VALIDATION
 // -----------------------------------------------------------------------------
@@ -43,7 +61,11 @@ import {
  */
 function getUserContext(req: Request) {
   if (!req.user) {
-    throw new AppError(401, "Authentification requise.");
+    throw new AppError(
+      401,
+      "Authentification requise.",
+      "subscriptions.pricing.authRequired",
+    );
   }
 
   return req.user;
@@ -56,7 +78,11 @@ function validatePlanId(req: Request): string {
   const result = pricingPlanIdSchema.safeParse(req.params);
 
   if (!result.success) {
-    throw new AppError(400, "Identifiant du plan invalide.");
+    throw new AppError(
+      400,
+      "Identifiant du plan invalide.",
+      "subscriptions.pricing.invalidPlanId",
+    );
   }
 
   return result.data.planId;
@@ -70,7 +96,11 @@ function validatePriceParams(req: Request) {
   const result = deactivatePriceSchema.safeParse(req.params);
 
   if (!result.success) {
-    throw new AppError(400, "Identifiants du plan ou du tarif invalides.");
+    throw new AppError(
+      400,
+      "Identifiants du plan ou du tarif invalides.",
+      "subscriptions.pricing.invalidPriceParams",
+    );
   }
 
   return result.data;
@@ -98,7 +128,10 @@ export async function listSaaSPricesController(
 
     res.status(200).json({
       success: true,
-      message: "Liste des tarifs SaaS récupérée avec succès.",
+      message: translate(
+        "subscriptions.pricing.saasListRetrieved",
+        getRequestLocale(res),
+      ),
       data,
     });
   } catch (error) {
@@ -119,7 +152,11 @@ export async function createSaaSPriceController(
     const validation = createPriceSchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError(400, "Données du tarif SaaS invalides.");
+      throw new AppError(
+        400,
+        "Données du tarif SaaS invalides.",
+        "subscriptions.pricing.invalidSaaSPriceData",
+      );
     }
 
     const data = await createSaaSPrice(
@@ -130,7 +167,10 @@ export async function createSaaSPriceController(
 
     res.status(201).json({
       success: true,
-      message: "Tarif SaaS créé avec succès.",
+      message: translate(
+        "subscriptions.pricing.saasCreated",
+        getRequestLocale(res),
+      ),
       data,
     });
   } catch (error) {
@@ -155,10 +195,19 @@ export async function deactivateSaaSPriceController(
       priceId,
     );
 
+    const locale = getRequestLocale(res);
+    const message = translate(
+      "subscriptions.pricing.saasDeactivated",
+      locale,
+    );
+
     res.status(200).json({
       success: true,
-      message: "Tarif SaaS désactivé avec succès.",
-      data,
+      message,
+      data: {
+        ...data,
+        message,
+      },
     });
   } catch (error) {
     next(error);
@@ -187,7 +236,10 @@ export async function listLearningPricesController(
 
     res.status(200).json({
       success: true,
-      message: "Liste des tarifs Learning récupérée avec succès.",
+      message: translate(
+        "subscriptions.pricing.learningListRetrieved",
+        getRequestLocale(res),
+      ),
       data,
     });
   } catch (error) {
@@ -208,7 +260,11 @@ export async function createLearningPriceController(
     const validation = createPriceSchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError(400, "Données du tarif Learning invalides.");
+      throw new AppError(
+        400,
+        "Données du tarif Learning invalides.",
+        "subscriptions.pricing.invalidLearningPriceData",
+      );
     }
 
     const data = await createLearningPrice(
@@ -219,7 +275,10 @@ export async function createLearningPriceController(
 
     res.status(201).json({
       success: true,
-      message: "Tarif Learning créé avec succès.",
+      message: translate(
+        "subscriptions.pricing.learningCreated",
+        getRequestLocale(res),
+      ),
       data,
     });
   } catch (error) {
@@ -244,10 +303,19 @@ export async function deactivateLearningPriceController(
       priceId,
     );
 
+    const locale = getRequestLocale(res);
+    const message = translate(
+      "subscriptions.pricing.learningDeactivated",
+      locale,
+    );
+
     res.status(200).json({
       success: true,
-      message: "Tarif Learning désactivé avec succès.",
-      data,
+      message,
+      data: {
+        ...data,
+        message,
+      },
     });
   } catch (error) {
     next(error);

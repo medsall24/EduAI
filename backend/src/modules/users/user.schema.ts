@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 // Validation des données nécessaires à la création d'un utilisateur.
@@ -28,8 +29,6 @@ export const createUserSchema = z.object({
     .min(8, "Password must contain at least 8 characters")
     .max(128),
 
-  // Le rôle est identifié par son UUID.
-  // Son appartenance au tenant sera vérifiée dans le service.
   roleId: z.string().uuid(),
 });
 
@@ -77,8 +76,13 @@ export const updateUserStatusSchema = z.object({
   isActive: z.boolean(),
 });
 
+// Validation de la préférence linguistique personnelle.
+// Seules les langues officiellement prises en charge sont acceptées.
+export const updateUserLocaleSchema = z.object({
+  preferredLocale: z.enum(["fr", "en", "ar"]),
+});
+
 // Validation des paramètres de pagination et de recherche.
-// Les valeurs par défaut évitent de demander une liste illimitée.
 export const listUsersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 
@@ -102,6 +106,10 @@ export type UpdateUserInput = z.infer<
 
 export type UpdateUserStatusInput = z.infer<
   typeof updateUserStatusSchema
+>;
+
+export type UpdateUserLocaleInput = z.infer<
+  typeof updateUserLocaleSchema
 >;
 
 export type ListUsersQuery = z.infer<

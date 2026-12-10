@@ -62,18 +62,36 @@ interface InvoiceAccess {
 /**
  * Vérifie qu'un identifiant est présent et exploitable.
  */
-function validateIdentifier(value: string, label: string): void {
+function validateIdentifier(value: string): void {
   if (typeof value !== "string" || !value.trim()) {
-    throw new AppError(400, `${label} est obligatoire.`);
+    throw new AppError(
+      400,
+      "L'identifiant de la facture est obligatoire.",
+      "subscriptions.billing.invoiceIdRequired",
+    );
   }
 }
 
 /**
  * Vérifie que la date fournie est valide.
  */
-function validateDate(value: Date, label: string): void {
+/**
+ * Vérifie que la date fournie est valide.
+ *
+ * Le message et la clé de traduction peuvent être adaptés
+ * selon le contexte de validation.
+ */
+function validateDate(
+  value: Date,
+  message = "La date fournie est invalide.",
+  translationKey = "subscriptions.billing.invalidDate",
+): void {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw new AppError(400, `${label} est invalide.`);
+    throw new AppError(
+      400,
+      message,
+      translationKey,
+    );
   }
 }
 
@@ -96,6 +114,7 @@ function assertSuperAdmin(user: SubscriptionUserContext): void {
     throw new AppError(
       403,
       "Accès réservé au super administrateur.",
+      "subscriptions.billing.superAdminRequired",
     );
   }
 }
@@ -117,6 +136,7 @@ async function getTenantRole(
     throw new AppError(
       403,
       "Vous ne disposez pas d'un contexte tenant valide.",
+      "subscriptions.billing.invalidTenantContext",
     );
   }
 
@@ -131,7 +151,11 @@ async function getTenantRole(
   });
 
   if (!role) {
-    throw new AppError(403, "Rôle utilisateur introuvable.");
+    throw new AppError(
+      403,
+      "Rôle utilisateur introuvable.",
+      "subscriptions.billing.userRoleNotFound",
+    );
   }
 
   return {
@@ -194,6 +218,7 @@ async function getInvoiceAccess(
   throw new AppError(
     403,
     "Votre rôle ne permet pas de consulter les factures.",
+    "subscriptions.billing.invoiceAccessDenied",
   );
 }
 
@@ -224,6 +249,7 @@ async function assertInvoiceManagementAccess(
     throw new AppError(
       403,
       "Vous ne pouvez pas gérer cette facture.",
+      "subscriptions.billing.invoiceManagementDenied",
     );
   }
 }
@@ -249,17 +275,17 @@ export async function issueInvoice(
   invoiceId: string,
   dueAt?: Date,
 ) {
-  validateIdentifier(invoiceId, "L'identifiant de la facture");
+  validateIdentifier(invoiceId);
 
   const invoice = await prisma.invoice.findFirst({
     where: {
-  id: invoiceId,
-  ...(user.systemRole === "SUPER_ADMIN"
-    ? { type: "SAAS" as const }
-    : {
-        tenantId: user.tenantId ?? "__NO_TENANT_ACCESS__",
-      }),
-},
+      id: invoiceId,
+      ...(user.systemRole === "SUPER_ADMIN"
+        ? { type: "SAAS" as const }
+        : {
+            tenantId: user.tenantId ?? "__NO_TENANT_ACCESS__",
+          }),
+    },
     select: {
       id: true,
       tenantId: true,
@@ -269,7 +295,11 @@ export async function issueInvoice(
   });
 
   if (!invoice) {
-    throw new AppError(404, "Facture introuvable.");
+    throw new AppError(
+      404,
+      "Facture introuvable.",
+      "subscriptions.billing.invoiceNotFound",
+    );
   }
 
   await assertInvoiceManagementAccess(user, invoice);
@@ -278,6 +308,7 @@ export async function issueInvoice(
     throw new AppError(
       409,
       "Seules les factures en brouillon peuvent être émises.",
+      "subscriptions.billing.invoiceNotDraft",
     );
   }
 
@@ -289,12 +320,17 @@ export async function issueInvoice(
       ? new Date(issuedAt.getTime() + 30 * 24 * 60 * 60 * 1000)
       : new Date(dueAt);
 
-  validateDate(invoiceDueAt, "La date d'échéance");
+       validateDate(
+        invoiceDueAt,
+        "La date d'échéance est invalide.",
+        "subscriptions.billing.invalidDueDate",
+      );
 
   if (invoiceDueAt <= issuedAt) {
     throw new AppError(
       400,
       "La date d'échéance doit être postérieure à la date d'émission.",
+      "subscriptions.billing.dueDateMustBeAfterIssueDate",
     );
   }
 
@@ -316,6 +352,7 @@ export async function issueInvoice(
     throw new AppError(
       409,
       "La facture a été modifiée par une autre opération. Veuillez actualiser.",
+      "subscriptions.billing.invoiceConcurrentModification",
     );
   }
 
@@ -344,7 +381,7 @@ export async function getInvoiceById(
   user: SubscriptionUserContext,
   invoiceId: string,
 ) {
-  validateIdentifier(invoiceId, "L'identifiant de la facture");
+  validateIdentifier(invoiceId);
 
   const access = await getInvoiceAccess(user);
 
@@ -371,7 +408,11 @@ export async function getInvoiceById(
   });
 
   if (!invoice) {
-    throw new AppError(404, "Facture introuvable.");
+    throw new AppError(
+      404,
+      "Facture introuvable.",
+      "subscriptions.billing.invoiceNotFound",
+    );
   }
 
   return invoice;
@@ -406,6 +447,7 @@ export async function listInvoices(
     throw new AppError(
       400,
       "Les paramètres de pagination sont invalides.",
+      "subscriptions.billing.invalidPagination",
     );
   }
 
@@ -417,15 +459,16 @@ export async function listInvoices(
     throw new AppError(
       400,
       "La date de début doit précéder la date de fin.",
+      "subscriptions.billing.invalidDateRange",
     );
   }
 
   if (query.startDate !== undefined) {
-    validateDate(query.startDate, "La date de début");
+    validateDate(query.startDate);
   }
 
   if (query.endDate !== undefined) {
-    validateDate(query.endDate, "La date de fin");
+    validateDate(query.endDate);
   }
 
   const where: Prisma.InvoiceWhereInput = {
@@ -497,17 +540,17 @@ export async function cancelInvoice(
   user: SubscriptionUserContext,
   invoiceId: string,
 ) {
-  validateIdentifier(invoiceId, "L'identifiant de la facture");
+  validateIdentifier(invoiceId);
 
   const invoice = await prisma.invoice.findFirst({
-   where: {
-  id: invoiceId,
-  ...(user.systemRole === "SUPER_ADMIN"
-    ? { type: "SAAS" as const }
-    : {
-        tenantId: user.tenantId ?? "__NO_TENANT_ACCESS__",
-      }),
-},
+    where: {
+      id: invoiceId,
+      ...(user.systemRole === "SUPER_ADMIN"
+        ? { type: "SAAS" as const }
+        : {
+            tenantId: user.tenantId ?? "__NO_TENANT_ACCESS__",
+          }),
+    },
     select: {
       id: true,
       tenantId: true,
@@ -517,7 +560,11 @@ export async function cancelInvoice(
   });
 
   if (!invoice) {
-    throw new AppError(404, "Facture introuvable.");
+    throw new AppError(
+      404,
+      "Facture introuvable.",
+      "subscriptions.billing.invoiceNotFound",
+    );
   }
 
   await assertInvoiceManagementAccess(user, invoice);
@@ -530,6 +577,7 @@ export async function cancelInvoice(
     throw new AppError(
       409,
       "Cette facture ne peut pas être annulée.",
+      "subscriptions.billing.invoiceCannotBeCancelled",
     );
   }
 
@@ -553,6 +601,7 @@ export async function cancelInvoice(
     throw new AppError(
       409,
       "La facture a changé de statut. Actualisez les informations.",
+      "subscriptions.billing.invoiceStatusChanged",
     );
   }
 
@@ -583,7 +632,11 @@ export async function cancelInvoice(
 export async function markOverdueInvoices(
   referenceDate: Date = new Date(),
 ) {
-  validateDate(referenceDate, "La date de référence");
+  validateDate(
+  referenceDate,
+  "La date de référence est invalide.",
+  "subscriptions.billing.invalidReferenceDate",
+);
 
   const result = await prisma.invoice.updateMany({
     where: {

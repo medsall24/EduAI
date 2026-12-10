@@ -43,7 +43,10 @@ vi.mock("../src/config/prisma.js", () => ({
   prisma: prismaMock,
 }));
 
-// Import du véritable service après la déclaration du mock.
+// -----------------------------------------------------------------------------
+// IMPORTS
+// -----------------------------------------------------------------------------
+
 import {
   createSaaSPlan,
   listSaaSPlans,
@@ -100,8 +103,6 @@ const APPRENANT = {
   systemRole: null,
 };
 
-const OTHER_TENANT = "77777777-7777-4777-8777-777777777777";
-
 const PLAN_ID = "88888888-8888-4888-8888-888888888888";
 
 const PLAN_DATA = {
@@ -112,6 +113,9 @@ const PLAN_DATA = {
     certificates: true,
   },
 };
+
+// Locale utilisée dans les tests directs des services.
+const TEST_LOCALE = "fr" as const;
 
 // -----------------------------------------------------------------------------
 // RÉINITIALISATION
@@ -135,6 +139,7 @@ describe("Gestion des plans SaaS", () => {
     const result = await createSaaSPlan(
       SUPER_ADMIN,
       PLAN_DATA,
+      TEST_LOCALE,
     );
 
     expect(result.id).toBe(PLAN_ID);
@@ -143,7 +148,7 @@ describe("Gestion des plans SaaS", () => {
 
   it("refuse la création SaaS par un administrateur de tenant", async () => {
     await expect(
-      createSaaSPlan(TENANT_ADMIN, PLAN_DATA),
+      createSaaSPlan(TENANT_ADMIN, PLAN_DATA, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -154,7 +159,7 @@ describe("Gestion des plans SaaS", () => {
   it("liste uniquement les plans SaaS actifs et non archivés", async () => {
     prismaMock.saaSPlan.findMany.mockResolvedValue([]);
 
-    await listSaaSPlans(SUPER_ADMIN);
+    await listSaaSPlans(SUPER_ADMIN, TEST_LOCALE);
 
     expect(prismaMock.saaSPlan.findMany).toHaveBeenCalledWith({
       where: {
@@ -179,7 +184,7 @@ describe("Gestion des plans SaaS", () => {
 
   it("refuse la consultation SaaS par un utilisateur de tenant", async () => {
     await expect(
-      listSaaSPlans(TENANT_ADMIN),
+      listSaaSPlans(TENANT_ADMIN, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -191,7 +196,11 @@ describe("Gestion des plans SaaS", () => {
       ...PLAN_DATA,
     });
 
-    const result = await getSaaSPlan(SUPER_ADMIN, PLAN_ID);
+    const result = await getSaaSPlan(
+      SUPER_ADMIN,
+      PLAN_ID,
+      TEST_LOCALE,
+    );
 
     expect(result.id).toBe(PLAN_ID);
   });
@@ -200,7 +209,7 @@ describe("Gestion des plans SaaS", () => {
     prismaMock.saaSPlan.findUnique.mockResolvedValue(null);
 
     await expect(
-      getSaaSPlan(SUPER_ADMIN, PLAN_ID),
+      getSaaSPlan(SUPER_ADMIN, PLAN_ID, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 404,
     });
@@ -221,6 +230,7 @@ describe("Gestion des plans SaaS", () => {
       SUPER_ADMIN,
       PLAN_ID,
       { name: "Plan Premium modifié" },
+      TEST_LOCALE,
     );
 
     expect(result.name).toBe("Plan Premium modifié");
@@ -234,9 +244,12 @@ describe("Gestion des plans SaaS", () => {
     });
 
     await expect(
-      updateSaaSPlan(SUPER_ADMIN, PLAN_ID, {
-        name: "Modification interdite",
-      }),
+      updateSaaSPlan(
+        SUPER_ADMIN,
+        PLAN_ID,
+        { name: "Modification interdite" },
+        TEST_LOCALE,
+      ),
     ).rejects.toMatchObject({
       statusCode: 409,
     });
@@ -259,6 +272,7 @@ describe("Gestion des plans SaaS", () => {
     const result = await archiveSaaSPlan(
       SUPER_ADMIN,
       PLAN_ID,
+      TEST_LOCALE,
     );
 
     expect(result.isArchived).toBe(true);
@@ -292,6 +306,7 @@ describe("Gestion des plans Learning", () => {
     const result = await createLearningPlan(
       TENANT_ADMIN,
       PLAN_DATA,
+      TEST_LOCALE,
     );
 
     expect(result.id).toBe(PLAN_ID);
@@ -312,7 +327,7 @@ describe("Gestion des plans Learning", () => {
     });
 
     await expect(
-      createLearningPlan(APPRENANT, PLAN_DATA),
+      createLearningPlan(APPRENANT, PLAN_DATA, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -324,7 +339,7 @@ describe("Gestion des plans Learning", () => {
     prismaMock.role.findFirst.mockResolvedValue(null);
 
     await expect(
-      createLearningPlan(TENANT_ADMIN, PLAN_DATA),
+      createLearningPlan(TENANT_ADMIN, PLAN_DATA, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -343,7 +358,7 @@ describe("Gestion des plans Learning", () => {
   it("liste uniquement les plans du tenant connecté", async () => {
     prismaMock.learningPlan.findMany.mockResolvedValue([]);
 
-    await listLearningPlans(TENANT_ADMIN);
+    await listLearningPlans(TENANT_ADMIN, TEST_LOCALE);
 
     expect(prismaMock.learningPlan.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -358,7 +373,7 @@ describe("Gestion des plans Learning", () => {
 
   it("refuse la consultation Learning sans contexte tenant", async () => {
     await expect(
-      listLearningPlans(SUPER_ADMIN),
+      listLearningPlans(SUPER_ADMIN, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -376,6 +391,7 @@ describe("Gestion des plans Learning", () => {
     const result = await getLearningPlan(
       TENANT_ADMIN,
       PLAN_ID,
+      TEST_LOCALE,
     );
 
     expect(result.id).toBe(PLAN_ID);
@@ -394,7 +410,7 @@ describe("Gestion des plans Learning", () => {
     prismaMock.learningPlan.findFirst.mockResolvedValue(null);
 
     await expect(
-      getLearningPlan(TENANT_ADMIN, PLAN_ID),
+      getLearningPlan(TENANT_ADMIN, PLAN_ID, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 404,
     });
@@ -427,6 +443,7 @@ describe("Gestion des plans Learning", () => {
       TENANT_ADMIN,
       PLAN_ID,
       { name: "Nouvelle offre" },
+      TEST_LOCALE,
     );
 
     expect(result.count).toBe(1);
@@ -448,9 +465,12 @@ describe("Gestion des plans Learning", () => {
     });
 
     await expect(
-      updateLearningPlan(APPRENANT, PLAN_ID, {
-        name: "Modification interdite",
-      }),
+      updateLearningPlan(
+        APPRENANT,
+        PLAN_ID,
+        { name: "Modification interdite" },
+        TEST_LOCALE,
+      ),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -469,9 +489,12 @@ describe("Gestion des plans Learning", () => {
     });
 
     await expect(
-      updateLearningPlan(TENANT_ADMIN, PLAN_ID, {
-        name: "Modification interdite",
-      }),
+      updateLearningPlan(
+        TENANT_ADMIN,
+        PLAN_ID,
+        { name: "Modification interdite" },
+        TEST_LOCALE,
+      ),
     ).rejects.toMatchObject({
       statusCode: 409,
     });
@@ -496,6 +519,7 @@ describe("Gestion des plans Learning", () => {
     const result = await archiveLearningPlan(
       TENANT_ADMIN,
       PLAN_ID,
+      TEST_LOCALE,
     );
 
     expect(result.count).toBe(1);
@@ -519,7 +543,7 @@ describe("Gestion des plans Learning", () => {
     });
 
     await expect(
-      archiveLearningPlan(APPRENANT, PLAN_ID),
+      archiveLearningPlan(APPRENANT, PLAN_ID, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
@@ -536,12 +560,12 @@ describe("Gestion des plans Learning", () => {
     };
 
     await expect(
-      listLearningPlans(invalidUser),
+      listLearningPlans(invalidUser, TEST_LOCALE),
     ).rejects.toMatchObject({
       statusCode: 403,
     });
   });
-
+});
 
 // -----------------------------------------------------------------------------
 // VALIDATION DES SCHÉMAS ZOD
@@ -667,12 +691,15 @@ describe("Validation des schémas Plans", () => {
   });
 });
 
+// -----------------------------------------------------------------------------
+// MOCK EXPRESS
+// -----------------------------------------------------------------------------
 
-/**
- * Crée une réponse Express simulée pour les tests des contrôleurs.
- */
 function createMockResponse() {
   return {
+    locals: {
+      locale: TEST_LOCALE,
+    },
     status: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
   };
@@ -937,6 +964,4 @@ describe("Routes du module Plans", () => {
       }),
     );
   });
-});
-
 });

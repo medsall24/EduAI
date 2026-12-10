@@ -8,6 +8,21 @@ import { UserController } from "./user.controller.js";
 const router = Router();
 const userController = new UserController();
 
+/**
+ * Modification de la langue préférée de l'utilisateur connecté.
+ *
+ * Cette route est volontairement placée avant "/:id"
+ * pour éviter toute ambiguïté dans le routage.
+ *
+ * L'authentification est obligatoire.
+ * Aucun userId n'est accepté depuis le client.
+ */
+router.patch(
+  "/me/locale",
+  authenticate,
+  userController.updateMyLocale.bind(userController),
+);
+
 // Création d'un utilisateur dans le tenant courant.
 router.post(
   "/",

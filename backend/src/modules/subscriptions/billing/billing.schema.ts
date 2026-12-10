@@ -1,3 +1,4 @@
+
 /**
  * EDUAI - Module Gestion des abonnements
  * Fichier : billing.schema.ts
@@ -36,7 +37,9 @@ export const invoiceTypeSchema = z.enum([
 
 // Validation de l'identifiant UUID transmis dans l'URL.
 export const invoiceIdSchema = z.object({
-  invoiceId: z.string().uuid("Identifiant de facture invalide."),
+  invoiceId: z.string().uuid({
+    message: "subscriptions.billing.invalidInvoiceId",
+  }),
 }).strict();
 
 // -----------------------------------------------------------------------------
@@ -79,7 +82,7 @@ export const listInvoicesQuerySchema = z.object({
     !data.endDate ||
     data.startDate <= data.endDate,
   {
-    message: "La date de début doit précéder la date de fin.",
+    message: "subscriptions.billing.invalidDateRange",
     path: ["endDate"],
   },
 );

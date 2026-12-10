@@ -49,13 +49,19 @@ export const paymentStatusSchema = z.enum([
 export const createPaymentSchema = z.object({
   invoiceId: z
     .string()
-    .uuid("Identifiant de facture invalide."),
+    .uuid({
+      message: "subscriptions.payments.invalidInvoiceId",
+    }),
 
   idempotencyKey: z
     .string()
     .trim()
-    .min(16, "La clé d'idempotence est trop courte.")
-    .max(128, "La clé d'idempotence est trop longue."),
+    .min(16, {
+      message: "subscriptions.payments.idempotencyKeyTooShort",
+    })
+    .max(128, {
+      message: "subscriptions.payments.idempotencyKeyTooLong",
+    }),
 }).strict();
 
 // -----------------------------------------------------------------------------
@@ -68,7 +74,9 @@ export const createPaymentSchema = z.object({
 export const paymentIdSchema = z.object({
   paymentId: z
     .string()
-    .uuid("Identifiant de paiement invalide."),
+    .uuid({
+      message: "subscriptions.payments.invalidPaymentId",
+    }),
 }).strict();
 
 // -----------------------------------------------------------------------------
@@ -86,15 +94,15 @@ export const listPaymentsQuerySchema = z.object({
 
   page: z.coerce
     .number()
-    .int("Le numéro de page doit être un entier.")
-    .positive("Le numéro de page doit être supérieur à zéro.")
+    .int()
+    .positive()
     .default(1),
 
   limit: z.coerce
     .number()
-    .int("La limite doit être un entier.")
-    .min(1, "La limite minimale est de 1.")
-    .max(100, "La limite maximale est de 100.")
+    .int()
+    .min(1)
+    .max(100)
     .default(20),
 }).strict();
 

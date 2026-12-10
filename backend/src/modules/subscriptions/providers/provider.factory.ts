@@ -5,9 +5,7 @@
  */
 
 import { AppError } from "../../../errors/app-error.js";
-import {
-  paymentProviderRegistry,
-} from "./provider.registry.js";
+import { paymentProviderRegistry } from "./provider.registry.js";
 import type { PaymentProvider } from "./payment-provider.interface.js";
 
 /**
@@ -17,13 +15,18 @@ export function getPaymentProvider(code: string): PaymentProvider {
   const normalizedCode = code.trim().toLowerCase();
 
   if (!normalizedCode) {
-    throw new AppError(400, "Le fournisseur de paiement est obligatoire.");
+    throw new AppError(
+      400,
+      "Le fournisseur de paiement est obligatoire.",
+      "subscriptions.providers.required",
+    );
   }
 
   if (!paymentProviderRegistry.has(normalizedCode)) {
     throw new AppError(
       404,
       `Aucun fournisseur de paiement configuré pour "${normalizedCode}".`,
+      "subscriptions.providers.notConfigured",
     );
   }
 

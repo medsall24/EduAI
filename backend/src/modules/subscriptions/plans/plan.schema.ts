@@ -23,13 +23,13 @@ const planFieldsSchema = {
   name: z
     .string()
     .trim()
-    .min(2, "Le nom doit contenir au moins 2 caractères.")
-    .max(100, "Le nom ne doit pas dépasser 100 caractères."),
+    .min(2, { message: "subscriptions.plans.nameTooShort" })
+    .max(100, { message: "subscriptions.plans.nameTooLong" }),
 
   description: z
     .string()
     .trim()
-    .max(2000, "La description ne doit pas dépasser 2000 caractères.")
+    .max(2000, { message: "subscriptions.plans.descriptionTooLong" })
     .nullable()
     .optional(),
 
@@ -59,14 +59,16 @@ export const updatePlanSchema = z
   .strict()
   .refine(
     (data) => Object.keys(data).length > 0,
-    "Au moins un champ doit être fourni.",
+    { message: "subscriptions.plans.atLeastOneFieldRequired" },
   );
 
 /**
  * Validation de l'identifiant d'un plan.
  */
 export const planIdSchema = z.object({
-  planId: z.string().uuid("Identifiant de plan invalide."),
+  planId: z.string().uuid({
+    message: "subscriptions.plans.invalidPlanId",
+  }),
 });
 
 /**
@@ -77,19 +79,25 @@ export const createPlanPriceSchema = z
     amount: z
       .number()
       .finite()
-      .nonnegative("Le montant ne peut pas être négatif."),
+      .nonnegative({
+        message: "subscriptions.plans.amountNegative",
+      }),
 
     currency: z
       .string()
       .trim()
-      .regex(/^[A-Z]{3}$/, "La devise doit être un code de 3 lettres majuscules."),
+      .regex(/^[A-Z]{3}$/, {
+        message: "subscriptions.plans.invalidCurrency",
+      }),
 
     interval: billingIntervalSchema,
 
     intervalCount: z
       .number()
       .int()
-      .positive("La durée de facturation doit être positive.")
+      .positive({
+        message: "subscriptions.plans.intervalCountPositive",
+      })
       .default(1),
   })
   .strict();
@@ -98,12 +106,16 @@ export const createPlanPriceSchema = z
  * Validation de l'identifiant d'un tarif.
  */
 export const planPriceIdSchema = z.object({
-  priceId: z.string().uuid("Identifiant de tarif invalide."),
+  priceId: z.string().uuid({
+    message: "subscriptions.plans.invalidPriceId",
+  }),
 });
 
 /**
  * Validation de l'archivage d'un plan.
  */
 export const archivePlanSchema = z.object({
-  planId: z.string().uuid("Identifiant de plan invalide."),
+  planId: z.string().uuid({
+    message: "subscriptions.plans.invalidPlanId",
+  }),
 });

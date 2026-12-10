@@ -91,7 +91,11 @@ function calculateBillingPeriod(
     !Number.isSafeInteger(intervalCount) ||
     intervalCount <= 0
   ) {
-    throw new AppError(400, "La période de facturation est invalide.");
+    throw new AppError(
+      400,
+      "La période de facturation est invalide.",
+      "subscriptions.billing.invalidBillingPeriod",
+    );
   }
 
   let end: Date;
@@ -116,11 +120,19 @@ function calculateBillingPeriod(
       break;
 
     default:
-      throw new AppError(400, "L'intervalle de facturation est invalide.");
+      throw new AppError(
+        400,
+        "L'intervalle de facturation est invalide.",
+        "subscriptions.billing.invalidBillingInterval",
+      );
   }
 
   if (Number.isNaN(end.getTime()) || end <= start) {
-    throw new AppError(400, "La période de facturation est invalide.");
+    throw new AppError(
+      400,
+      "La période de facturation est invalide.",
+      "subscriptions.billing.invalidBillingPeriod",
+    );
   }
 
   return { start: new Date(start), end };
@@ -145,7 +157,11 @@ function calculateInvoiceAmounts(
     !amount.isFinite() ||
     amount.lessThanOrEqualTo(0)
   ) {
-    throw new AppError(400, "Le montant de l'abonnement est invalide.");
+    throw new AppError(
+      400,
+      "Le montant de l'abonnement est invalide.",
+      "subscriptions.billing.invalidSubscriptionAmount",
+    );
   }
 
   if (
@@ -155,6 +171,7 @@ function calculateInvoiceAmounts(
     throw new AppError(
       400,
       "Le montant dépasse les limites autorisées.",
+      "subscriptions.billing.amountLimitExceeded",
     );
   }
 
@@ -213,7 +230,11 @@ async function generateInvoiceNumber(
   date: Date,
 ): Promise<string> {
   if (Number.isNaN(date.getTime())) {
-    throw new AppError(400, "La date de facturation est invalide.");
+    throw new AppError(
+      400,
+      "La date de facturation est invalide.",
+      "subscriptions.billing.invalidInvoiceDate",
+    );
   }
 
   const year = date.getUTCFullYear();
@@ -245,6 +266,7 @@ async function generateInvoiceNumber(
       throw new AppError(
         500,
         "Le dernier numéro de facture enregistré est invalide.",
+        "subscriptions.billing.invalidLastInvoiceNumber",
       );
     }
 
@@ -259,6 +281,7 @@ async function generateInvoiceNumber(
     throw new AppError(
       500,
       "Impossible de générer un nouveau numéro de facture.",
+      "subscriptions.billing.invoiceNumberGenerationFailed",
     );
   }
 
@@ -308,6 +331,7 @@ async function createInvoice(
     throw new AppError(
       400,
       "Les informations obligatoires de facturation sont manquantes.",
+      "subscriptions.billing.missingBillingInformation",
     );
   }
 
@@ -315,11 +339,19 @@ async function createInvoice(
     data.customerEmail &&
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.customerEmail)
   ) {
-    throw new AppError(400, "L'adresse email du client est invalide.");
+    throw new AppError(
+      400,
+      "L'adresse email du client est invalide.",
+      "subscriptions.billing.invalidCustomerEmail",
+    );
   }
 
   if (!/^[A-Z]{3}$/.test(data.currency)) {
-    throw new AppError(400, "La devise de facturation est invalide.");
+    throw new AppError(
+      400,
+      "La devise de facturation est invalide.",
+      "subscriptions.billing.invalidCurrency",
+    );
   }
 
   if (
@@ -329,7 +361,11 @@ async function createInvoice(
     Number.isNaN(data.period.end.getTime()) ||
     data.period.end <= data.period.start
   ) {
-    throw new AppError(400, "La période de facturation est invalide.");
+    throw new AppError(
+      400,
+      "La période de facturation est invalide.",
+      "subscriptions.billing.invalidBillingPeriod",
+    );
   }
 
   // Vérifier les montants avant toute opération d'écriture.
@@ -362,6 +398,7 @@ async function createInvoice(
     throw new AppError(
       409,
       "Une facture existe déjà pour cette période d'abonnement.",
+      "subscriptions.billing.duplicateInvoicePeriod",
     );
   }
 
@@ -434,7 +471,11 @@ export async function generateSaaSInvoice(
   subscriptionId: string,
 ) {
   if (!subscriptionId) {
-    throw new AppError(400, "L'identifiant de l'abonnement est obligatoire.");
+    throw new AppError(
+      400,
+      "L'identifiant de l'abonnement est obligatoire.",
+      "subscriptions.billing.subscriptionIdRequired",
+    );
   }
 
   const subscription = await tx.saaSSubscription.findUnique({
@@ -457,13 +498,18 @@ export async function generateSaaSInvoice(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement SaaS introuvable.");
+    throw new AppError(
+      404,
+      "Abonnement SaaS introuvable.",
+      "subscriptions.billing.saasSubscriptionNotFound",
+    );
   }
 
   if (subscription.status !== "PENDING") {
     throw new AppError(
       409,
       "Seuls les abonnements SaaS en attente peuvent être facturés.",
+      "subscriptions.billing.saasSubscriptionNotPending",
     );
   }
 
@@ -500,7 +546,11 @@ export async function generateLearningInvoice(
   subscriptionId: string,
 ) {
   if (!subscriptionId) {
-    throw new AppError(400, "L'identifiant de l'abonnement est obligatoire.");
+    throw new AppError(
+      400,
+      "L'identifiant de l'abonnement est obligatoire.",
+      "subscriptions.billing.subscriptionIdRequired",
+    );
   }
 
   const subscription = await tx.learningSubscription.findUnique({
@@ -530,13 +580,18 @@ export async function generateLearningInvoice(
   });
 
   if (!subscription) {
-    throw new AppError(404, "Abonnement Learning introuvable.");
+    throw new AppError(
+      404,
+      "Abonnement Learning introuvable.",
+      "subscriptions.billing.learningSubscriptionNotFound",
+    );
   }
 
   if (subscription.status !== "PENDING") {
     throw new AppError(
       409,
       "Seuls les abonnements Learning en attente peuvent être facturés.",
+      "subscriptions.billing.learningSubscriptionNotPending",
     );
   }
 

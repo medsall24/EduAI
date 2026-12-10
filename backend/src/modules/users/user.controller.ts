@@ -6,13 +6,16 @@ import type {
 } from "express";
 
 import { AppError } from "../../errors/app-error.js";
+
 import {
   createUserSchema,
   listUsersQuerySchema,
   updateUserSchema,
   updateUserStatusSchema,
+  updateUserLocaleSchema,
   userIdSchema,
 } from "./user.schema.js";
+
 import { UserService } from "./user.service.js";
 
 export class UserController {
@@ -205,6 +208,44 @@ export class UserController {
         success: true,
         message: "User status updated successfully",
         data: user,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Modifie la langue préférée de l'utilisateur connecté.
+   *
+   * L'identifiant utilisateur est exclusivement récupéré
+   * depuis le contexte d'authentification.
+   */
+  async updateMyLocale(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const userId = req.user?.userId;
+
+      if (!userId) {
+        throw new AppError(401, "Authentication required");
+      }
+
+      const parsed = updateUserLocaleSchema.safeParse(req.body);
+
+      if (!parsed.success) {
+        throw new AppError(400, "Invalid language preference");
+      }
+
+      const result = await this.userService.updateMyLocale(
+        userId,
+        parsed.data,
+      );
+
+      res.status(200).json({
+        success: true,
+        ...result,
       });
     } catch (error) {
       next(error);

@@ -130,10 +130,16 @@ vi.mock("../src/middlewares/permission.middleware.js", () => ({
 // -----------------------------------------------------------------------------
 
 import {
+  createSubscriptionSchemas,
+} from "../src/modules/subscriptions/subscriptions/subscription.schema.js";
+
+// Les schémas sont générés en français pour les tests.
+// Les messages d'erreur restent ainsi cohérents avec la locale par défaut.
+const {
   createSaaSSubscriptionSchema,
   createLearningSubscriptionSchema,
   subscriptionIdSchema,
-} from "../src/modules/subscriptions/subscriptions/subscription.schema.js";
+} = createSubscriptionSchemas("fr");
 
 import {
   createSaaSSubscription,
@@ -275,6 +281,9 @@ function createRequest(
 // Construire une réponse Express simulée.
 function createResponse() {
   const res: any = {
+    // Express initialise res.locals sur chaque réponse HTTP.
+    // La locale française représente ici la locale par défaut des tests.
+    locals: { locale: "fr" },
     status: vi.fn(),
     json: vi.fn(),
   };
@@ -467,16 +476,20 @@ describe("Subscription - Schémas Zod", () => {
   });
 });
 
+
 // ============================================================================
 // 8. TESTS DU SERVICE SAAS
 // ============================================================================
 
 describe("Subscription - Service SaaS", () => {
+  const locale = "fr" as const;
+
   describe("createSaaSSubscription", () => {
     it("permet au SUPER_ADMIN de créer un abonnement SaaS", async () => {
       const result = await createSaaSSubscription(
         superAdmin,
         validSaaSInput,
+        locale,
       );
 
       expect(result).toEqual(sampleSaaSSubscription);
@@ -505,7 +518,7 @@ describe("Subscription - Service SaaS", () => {
 
     it("refuse la création par un utilisateur tenant", async () => {
       await expect(
-        createSaaSSubscription(tenantAdmin, validSaaSInput),
+        createSaaSSubscription(tenantAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -517,7 +530,7 @@ describe("Subscription - Service SaaS", () => {
       mocks.tenantFindUnique.mockResolvedValue(null);
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -532,7 +545,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -542,7 +555,7 @@ describe("Subscription - Service SaaS", () => {
       mocks.saaSPlanPriceFindUnique.mockResolvedValue(null);
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -555,7 +568,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -571,7 +584,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -587,7 +600,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        createSaaSSubscription(superAdmin, validSaaSInput),
+        createSaaSSubscription(superAdmin, validSaaSInput, locale),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -596,7 +609,7 @@ describe("Subscription - Service SaaS", () => {
 
   describe("listSaaSSubscriptions", () => {
     it("permet au SUPER_ADMIN de consulter les abonnements", async () => {
-      const result = await listSaaSSubscriptions(superAdmin);
+      const result = await listSaaSSubscriptions(superAdmin, locale);
 
       expect(result).toEqual([sampleSaaSSubscription]);
 
@@ -612,7 +625,7 @@ describe("Subscription - Service SaaS", () => {
 
     it("refuse la consultation par un tenant", async () => {
       await expect(
-        listSaaSSubscriptions(tenantAdmin),
+        listSaaSSubscriptions(tenantAdmin, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -624,6 +637,7 @@ describe("Subscription - Service SaaS", () => {
       const result = await getSaaSSubscription(
         superAdmin,
         SUBSCRIPTION_ID,
+        locale,
       );
 
       expect(result).toEqual(sampleSaaSSubscription);
@@ -641,7 +655,7 @@ describe("Subscription - Service SaaS", () => {
 
     it("refuse un utilisateur non autorisé", async () => {
       await expect(
-        getSaaSSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        getSaaSSubscription(tenantAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -651,7 +665,7 @@ describe("Subscription - Service SaaS", () => {
       mocks.saaSSubscriptionFindUnique.mockResolvedValue(null);
 
       await expect(
-        getSaaSSubscription(superAdmin, SUBSCRIPTION_ID),
+        getSaaSSubscription(superAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -663,6 +677,7 @@ describe("Subscription - Service SaaS", () => {
       const result = await cancelSaaSSubscription(
         superAdmin,
         SUBSCRIPTION_ID,
+        locale,
       );
 
       expect(result.status).toBe("CANCELLED");
@@ -686,7 +701,11 @@ describe("Subscription - Service SaaS", () => {
         currentPeriodEnd: futureDate,
       });
 
-      await cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID);
+      await cancelSaaSSubscription(
+        superAdmin,
+        SUBSCRIPTION_ID,
+        locale,
+      );
 
       expect(mocks.saaSSubscriptionUpdate).toHaveBeenCalledWith({
         where: { id: SUBSCRIPTION_ID },
@@ -703,7 +722,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID),
+        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -716,7 +735,7 @@ describe("Subscription - Service SaaS", () => {
       });
 
       await expect(
-        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID),
+        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -726,7 +745,7 @@ describe("Subscription - Service SaaS", () => {
       mocks.saaSSubscriptionFindUnique.mockResolvedValue(null);
 
       await expect(
-        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID),
+        cancelSaaSSubscription(superAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -734,7 +753,7 @@ describe("Subscription - Service SaaS", () => {
 
     it("refuse l'annulation par un utilisateur tenant", async () => {
       await expect(
-        cancelSaaSSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        cancelSaaSSubscription(tenantAdmin, SUBSCRIPTION_ID, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -747,11 +766,14 @@ describe("Subscription - Service SaaS", () => {
 // ============================================================================
 
 describe("Subscription - Service Learning", () => {
+  const locale = "fr" as const;
+
   describe("createLearningSubscription", () => {
     it("permet au TENANT_ADMIN de créer un abonnement Learning", async () => {
       const result = await createLearningSubscription(
         tenantAdmin,
         validLearningInput,
+        locale,
       );
 
       expect(result).toEqual(sampleLearningSubscription);
@@ -793,7 +815,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        createLearningSubscription(tenantLearner, validLearningInput),
+        createLearningSubscription(
+          tenantLearner,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -803,7 +829,11 @@ describe("Subscription - Service Learning", () => {
 
     it("refuse un SUPER_ADMIN", async () => {
       await expect(
-        createLearningSubscription(superAdmin, validLearningInput),
+        createLearningSubscription(
+          superAdmin,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -813,7 +843,11 @@ describe("Subscription - Service Learning", () => {
       mocks.userFindFirst.mockResolvedValue(null);
 
       await expect(
-        createLearningSubscription(tenantAdmin, validLearningInput),
+        createLearningSubscription(
+          tenantAdmin,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -825,7 +859,11 @@ describe("Subscription - Service Learning", () => {
       mocks.learningPlanPriceFindFirst.mockResolvedValue(null);
 
       await expect(
-        createLearningSubscription(tenantAdmin, validLearningInput),
+        createLearningSubscription(
+          tenantAdmin,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -841,7 +879,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        createLearningSubscription(tenantAdmin, validLearningInput),
+        createLearningSubscription(
+          tenantAdmin,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -857,7 +899,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        createLearningSubscription(tenantAdmin, validLearningInput),
+        createLearningSubscription(
+          tenantAdmin,
+          validLearningInput,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -870,7 +916,10 @@ describe("Subscription - Service Learning", () => {
         name: "TENANT_ADMIN",
       });
 
-      const result = await listLearningSubscriptions(tenantAdmin);
+      const result = await listLearningSubscriptions(
+        tenantAdmin,
+        locale,
+      );
 
       expect(result).toEqual([sampleLearningSubscription]);
 
@@ -888,7 +937,7 @@ describe("Subscription - Service Learning", () => {
         name: "APPRENANT",
       });
 
-      await listLearningSubscriptions(tenantLearner);
+      await listLearningSubscriptions(tenantLearner, locale);
 
       expect(mocks.learningSubscriptionFindMany).toHaveBeenCalledWith({
         where: {
@@ -906,7 +955,7 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        listLearningSubscriptions(tenantLearner),
+        listLearningSubscriptions(tenantLearner, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -916,7 +965,7 @@ describe("Subscription - Service Learning", () => {
 
     it("refuse un SUPER_ADMIN", async () => {
       await expect(
-        listLearningSubscriptions(superAdmin),
+        listLearningSubscriptions(superAdmin, locale),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -932,6 +981,7 @@ describe("Subscription - Service Learning", () => {
       const result = await getLearningSubscription(
         tenantAdmin,
         SUBSCRIPTION_ID,
+        locale,
       );
 
       expect(result).toEqual(sampleLearningSubscription);
@@ -950,7 +1000,11 @@ describe("Subscription - Service Learning", () => {
         name: "APPRENANT",
       });
 
-      await getLearningSubscription(tenantLearner, SUBSCRIPTION_ID);
+      await getLearningSubscription(
+        tenantLearner,
+        SUBSCRIPTION_ID,
+        locale,
+      );
 
       expect(mocks.learningSubscriptionFindFirst).toHaveBeenCalledWith({
         where: {
@@ -966,7 +1020,11 @@ describe("Subscription - Service Learning", () => {
       mocks.learningSubscriptionFindFirst.mockResolvedValue(null);
 
       await expect(
-        getLearningSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        getLearningSubscription(
+          tenantAdmin,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -978,7 +1036,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        getLearningSubscription(tenantLearner, SUBSCRIPTION_ID),
+        getLearningSubscription(
+          tenantLearner,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
@@ -990,6 +1052,7 @@ describe("Subscription - Service Learning", () => {
       const result = await cancelLearningSubscription(
         tenantAdmin,
         SUBSCRIPTION_ID,
+        locale,
       );
 
       expect(result).toEqual({ count: 1 });
@@ -1014,7 +1077,11 @@ describe("Subscription - Service Learning", () => {
         currentPeriodEnd: new Date(Date.now() + 86400000),
       });
 
-      await cancelLearningSubscription(tenantAdmin, SUBSCRIPTION_ID);
+      await cancelLearningSubscription(
+        tenantAdmin,
+        SUBSCRIPTION_ID,
+        locale,
+      );
 
       expect(mocks.learningSubscriptionUpdateMany).toHaveBeenCalledWith({
         where: {
@@ -1034,7 +1101,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        cancelLearningSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        cancelLearningSubscription(
+          tenantAdmin,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -1047,7 +1118,11 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        cancelLearningSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        cancelLearningSubscription(
+          tenantAdmin,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 409,
       });
@@ -1057,7 +1132,11 @@ describe("Subscription - Service Learning", () => {
       mocks.learningSubscriptionFindFirst.mockResolvedValue(null);
 
       await expect(
-        cancelLearningSubscription(tenantAdmin, SUBSCRIPTION_ID),
+        cancelLearningSubscription(
+          tenantAdmin,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 404,
       });
@@ -1071,13 +1150,18 @@ describe("Subscription - Service Learning", () => {
       });
 
       await expect(
-        cancelLearningSubscription(tenantLearner, SUBSCRIPTION_ID),
+        cancelLearningSubscription(
+          tenantLearner,
+          SUBSCRIPTION_ID,
+          locale,
+        ),
       ).rejects.toMatchObject({
         statusCode: 403,
       });
     });
   });
 });
+
 
 // ============================================================================
 // 10. TESTS DES CONTRÔLEURS HTTP

@@ -1,42 +1,56 @@
+
+import { AppLocale } from "../../generated/prisma/client.js";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { hashPassword } from "../../services/password.service.js";
+
 import type {
   CreateUserInput,
   ListUsersQuery,
   UpdateUserInput,
   UpdateUserStatusInput,
+  UpdateUserLocaleInput,
 } from "./user.schema.js";
+
+/**
+ * Correspondance entre les codes linguistiques de l'API
+ * et les valeurs de l'enum Prisma.
+ */
+const LOCALE_TO_PRISMA = {
+  fr: AppLocale.FR,
+  en: AppLocale.EN,
+  ar: AppLocale.AR,
+} as const;
 
 export class UserService {
   /**
- * Vérifie qu'un rôle existe dans le tenant courant
- * et interdit l'attribution de TENANT_ADMIN
- * par les opérations ordinaires de gestion des utilisateurs.
- */
-private async ensureRoleExists(
-  tenantId: string,
-  roleId: string,
-): Promise<void> {
-  const role = await prisma.role.findFirst({
-    where: { id: roleId, tenantId },
-    select: {
-      id: true,
-      name: true,
-    },
-  });
+   * Vérifie qu'un rôle existe dans le tenant courant
+   * et interdit l'attribution de TENANT_ADMIN
+   * par les opérations ordinaires de gestion des utilisateurs.
+   */
+  private async ensureRoleExists(
+    tenantId: string,
+    roleId: string,
+  ): Promise<void> {
+    const role = await prisma.role.findFirst({
+      where: { id: roleId, tenantId },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
 
-  if (!role) {
-    throw new AppError(400, "Invalid role for this tenant");
-  }
+    if (!role) {
+      throw new AppError(400, "Invalid role for this tenant");
+    }
 
-  if (role.name === "TENANT_ADMIN") {
-    throw new AppError(
-      403,
-      "TENANT_ADMIN cannot be assigned through ordinary user management",
-    );
+    if (role.name === "TENANT_ADMIN") {
+      throw new AppError(
+        403,
+        "TENANT_ADMIN cannot be assigned through ordinary user management",
+      );
+    }
   }
-}
 
   /**
    * Crée un utilisateur dans le tenant courant.
@@ -76,6 +90,7 @@ private async ensureRoleExists(
         email: true,
         isActive: true,
         emailVerified: true,
+        preferredLocale: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -96,9 +111,24 @@ private async ensureRoleExists(
       ...(search
         ? {
             OR: [
-              { firstName: { contains: search, mode: "insensitive" as const } },
-              { lastName: { contains: search, mode: "insensitive" as const } },
-              { email: { contains: search, mode: "insensitive" as const } },
+              {
+                firstName: {
+                  contains: search,
+                  mode: "insensitive" as const,
+                },
+              },
+              {
+                lastName: {
+                  contains: search,
+                  mode: "insensitive" as const,
+                },
+              },
+              {
+                email: {
+                  contains: search,
+                  mode: "insensitive" as const,
+                },
+              },
             ],
           }
         : {}),
@@ -119,6 +149,7 @@ private async ensureRoleExists(
           email: true,
           isActive: true,
           emailVerified: true,
+          preferredLocale: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -140,9 +171,15 @@ private async ensureRoleExists(
   /**
    * Recherche un utilisateur uniquement dans le tenant courant.
    */
-  async findById(tenantId: string, userId: string) {
+  async findById(
+    tenantId: string,
+    userId: string,
+  ) {
     const user = await prisma.user.findFirst({
-      where: { id: userId, tenantId },
+      where: {
+        id: userId,
+        tenantId,
+      },
       select: {
         id: true,
         tenantId: true,
@@ -152,6 +189,7 @@ private async ensureRoleExists(
         email: true,
         isActive: true,
         emailVerified: true,
+        preferredLocale: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -193,26 +231,81 @@ private async ensureRoleExists(
     }
 
     return prisma.user.update({
-  where: {
-    tenantId_id: {
-      tenantId,
-      id: userId,
-    },
-  },
-  data: input,
-  select: {
-    id: true,
-    tenantId: true,
-    roleId: true,
-    firstName: true,
-    lastName: true,
-    email: true,
-    isActive: true,
-    emailVerified: true,
-    createdAt: true,
-    updatedAt: true,
-  },
-});
+      where: {
+        tenantId_id: {
+          tenantId,
+          id: userId,
+        },
+      },
+      data: input,
+      select: {
+        id: true,
+        tenantId: true,
+        roleId: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        isActive: true,
+        emailVerified: true,
+        preferredLocale: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  /**
+   * Modifie la langue préférée de l'utilisateur authentifié.
+   *
+   * Sécurité :
+   * - l'identifiant provient du contexte JWT ;
+   * - aucun identifiant utilisateur n'est accepté depuis le corps HTTP ;
+   * - seules les langues validées par Zod sont enregistrées.
+   */
+  async updateMyLocale(
+    userId: string,
+    input: UpdateUserLocaleInput,
+  ) {
+    const preferredLocale =
+      LOCALE_TO_PRISMA[input.preferredLocale];
+
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        id: userId,
+      },
+      select: {
+        id: true,
+        isActive: true,
+      },
+    });
+
+    if (!existingUser || !existingUser.isActive) {
+      throw new AppError(404, "User not found");
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        preferredLocale,
+      },
+      select: {
+        id: true,
+        preferredLocale: true,
+        updatedAt: true,
+      },
+    });
+
+    return {
+      message: "Language preference updated successfully",
+      data: {
+        userId: updatedUser.id,
+        preferredLocale:
+          updatedUser.preferredLocale?.toLowerCase() ?? null,
+        updatedAt: updatedUser.updatedAt,
+      },
+    };
   }
 
   /**
@@ -227,12 +320,14 @@ private async ensureRoleExists(
 
     return prisma.user.update({
       where: {
-  tenantId_id: {
-    tenantId,
-    id: userId,
-  },
-},
-      data: { isActive: input.isActive },
+        tenantId_id: {
+          tenantId,
+          id: userId,
+        },
+      },
+      data: {
+        isActive: input.isActive,
+      },
       select: {
         id: true,
         tenantId: true,
@@ -249,15 +344,24 @@ private async ensureRoleExists(
    * Supprime un utilisateur sans supprimer ses inscriptions
    * ni laisser de formations sans formateur.
    */
-  async delete(tenantId: string, userId: string) {
+  async delete(
+    tenantId: string,
+    userId: string,
+  ) {
     await this.findById(tenantId, userId);
 
     const [formationCount, enrollmentCount] = await Promise.all([
       prisma.formation.count({
-        where: { tenantId, formateurId: userId },
+        where: {
+          tenantId,
+          formateurId: userId,
+        },
       }),
       prisma.enrollment.count({
-        where: { tenantId, userId },
+        where: {
+          tenantId,
+          userId,
+        },
       }),
     ]);
 
@@ -269,14 +373,16 @@ private async ensureRoleExists(
     }
 
     await prisma.user.delete({
-  where: {
-    tenantId_id: {
-      tenantId,
-      id: userId,
-    },
-  },
-});
+      where: {
+        tenantId_id: {
+          tenantId,
+          id: userId,
+        },
+      },
+    });
 
-    return { message: "User deleted successfully" };
+    return {
+      message: "User deleted successfully",
+    };
   }
 }

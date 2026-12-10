@@ -1,3 +1,4 @@
+
 import type { NextFunction, Request, Response } from "express";
 
 import { AuthService } from "./auth.service.js";
@@ -7,9 +8,30 @@ import {
   registerSchema,
 } from "./auth.schema.js";
 
+import { translate } from "../i18n/i18n.service.js";
+import { normalizeLocale } from "../i18n/i18n.config.js";
+
 // Contrôleur HTTP du module d'authentification.
 export class AuthController {
   private readonly authService = new AuthService();
+
+  /**
+   * Récupère la langue applicable à la réponse HTTP.
+   * Priorité :
+   * 1. Langue résolue par le middleware d'authentification.
+   * 2. Langue détectée depuis Accept-Language.
+   * 3. Langue par défaut (fr).
+   */
+  private getLocale(res: Response) {
+    const locale =
+      typeof res.locals.locale === "string"
+        ? res.locals.locale
+        : typeof res.locals.browserLocale === "string"
+          ? res.locals.browserLocale
+          : undefined;
+
+    return normalizeLocale(locale);
+  }
 
   async register(
     req: Request,
@@ -17,11 +39,8 @@ export class AuthController {
     next: NextFunction,
   ): Promise<void> {
     try {
-      // Validation stricte des données reçues du client.
       const input = registerSchema.parse(req.body);
 
-      // Pour le premier environnement de développement,
-      // le tenant de test est résolu côté backend.
       const tenant = await this.authService.getDevelopmentTenant();
 
       const user = await this.authService.register(
@@ -38,16 +57,14 @@ export class AuthController {
     }
   }
 
-    async login(
+  async login(
     req: Request,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      // Validation stricte des identifiants reçus.
       const input = loginSchema.parse(req.body);
 
-      // Authentification et génération de l'access token.
       const result = await this.authService.login(
         input.email,
         input.password,
@@ -62,18 +79,15 @@ export class AuthController {
     }
   }
 
-    // Renouvelle l'access token à partir d'un refresh token valide.
+  // Renouvelle l'access token à partir d'un refresh token valide.
   async refresh(
     req: Request,
     res: Response,
     next: NextFunction,
   ): Promise<void> {
     try {
-      // Validation stricte du refresh token reçu.
       const input = refreshTokenSchema.parse(req.body);
 
-      // Vérification du refresh token et génération
-      // d'un nouvel access token.
       const result =
         await this.authService.refreshAccessToken(
           input.refreshToken,
@@ -88,7 +102,7 @@ export class AuthController {
     }
   }
 
-    async logout(
+  async logout(
     req: Request,
     res: Response,
     next: NextFunction,
@@ -98,14 +112,14 @@ export class AuthController {
 
       await this.authService.logout(input.refreshToken);
 
+      const locale = this.getLocale(res);
+
       res.status(200).json({
         success: true,
-        message: "Logged out successfully",
+        message: translate("auth.logoutSuccess", locale),
       });
     } catch (error) {
       next(error);
     }
   }
-
-  
 }

@@ -1,16 +1,25 @@
+
 /// <reference path="../src/types/express.d.ts" />
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
-const { userFindFirst } = vi.hoisted(() => ({
+import { translate } from "../src/modules/i18n/i18n.service.js";
+import type { SupportedLocale } from "../src/modules/i18n/i18n.types.js";
+
+const { userFindFirst, tenantFindUnique } = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
+  tenantFindUnique: vi.fn(),
 }));
 
 vi.mock("../src/config/prisma.js", () => ({
   prisma: {
     user: {
       findFirst: userFindFirst,
+    },
+    tenant: {
+      findUnique: tenantFindUnique,
     },
   },
 }));
@@ -25,6 +34,8 @@ import { authenticate } from "../src/middlewares/auth.middleware.js";
 
 const accessSecret = "test-access-secret-for-unit-tests";
 
+const supportedLocales: SupportedLocale[] = ["fr", "en", "ar"];
+
 const validPayload = {
   userId: "33333333-3333-4333-8333-333333333333",
   tenantId: "11111111-1111-4111-8111-111111111111",
@@ -32,12 +43,15 @@ const validPayload = {
   systemRole: null,
 };
 
-function createMocks(authorization?: string) {
+function createMocks(authorization?: string, browserLocale?: string) {
   const req = {
     headers: authorization ? { authorization } : {},
   } as Request;
 
   const res = {
+    locals: {
+      browserLocale,
+    },
     status: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
   } as unknown as Response;
@@ -56,6 +70,10 @@ function createToken(payload: unknown = validPayload) {
 describe("authenticate middleware", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    tenantFindUnique.mockResolvedValue({
+      defaultLocale: "FR",
+    });
   });
 
   afterEach(() => {
@@ -70,9 +88,10 @@ describe("authenticate middleware", () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: "Authentication token is required",
+      message: translate("auth.tokenMissing", "fr"),
     });
     expect(userFindFirst).not.toHaveBeenCalled();
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -84,9 +103,10 @@ describe("authenticate middleware", () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: "Invalid or expired authentication token",
+      message: translate("auth.tokenInvalid", "fr"),
     });
     expect(userFindFirst).not.toHaveBeenCalled();
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -99,9 +119,10 @@ describe("authenticate middleware", () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: "Invalid authentication token",
+      message: translate("auth.tokenInvalid", "fr"),
     });
     expect(userFindFirst).not.toHaveBeenCalled();
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -117,8 +138,9 @@ describe("authenticate middleware", () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: "Authentication failed",
+      message: translate("common.unauthorized", "fr"),
     });
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -129,6 +151,7 @@ describe("authenticate middleware", () => {
       roleId: validPayload.roleId,
       systemRole: null,
       isActive: false,
+      preferredLocale: null,
     });
 
     const token = createToken();
@@ -139,8 +162,9 @@ describe("authenticate middleware", () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: "Authentication failed",
+      message: translate("common.unauthorized", "fr"),
     });
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -151,6 +175,7 @@ describe("authenticate middleware", () => {
       roleId: validPayload.roleId,
       systemRole: null,
       isActive: true,
+      preferredLocale: null,
     });
 
     const token = createToken();
@@ -169,6 +194,16 @@ describe("authenticate middleware", () => {
         roleId: true,
         systemRole: true,
         isActive: true,
+        preferredLocale: true,
+      },
+    });
+
+    expect(tenantFindUnique).toHaveBeenCalledWith({
+      where: {
+        id: validPayload.tenantId,
+      },
+      select: {
+        defaultLocale: true,
       },
     });
 
@@ -178,11 +213,14 @@ describe("authenticate middleware", () => {
       roleId: validPayload.roleId,
       systemRole: null,
     });
+
+    expect(res.locals.locale).toBe("fr");
+    expect(res.locals.direction).toBe("ltr");
     expect(next).toHaveBeenCalledOnce();
     expect(res.status).not.toHaveBeenCalled();
   });
 
-    it("refuse un SUPER_ADMIN avec un tenantId renseigné", async () => {
+  it("refuse un SUPER_ADMIN avec un tenantId renseigné", async () => {
     const token = createToken({
       userId: validPayload.userId,
       tenantId: validPayload.tenantId,
@@ -196,6 +234,7 @@ describe("authenticate middleware", () => {
       roleId: null,
       systemRole: "SUPER_ADMIN",
       isActive: true,
+      preferredLocale: null,
     });
 
     const { req, res, next } = createMocks(`Bearer ${token}`);
@@ -203,6 +242,7 @@ describe("authenticate middleware", () => {
     await authenticate(req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(401);
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -220,6 +260,7 @@ describe("authenticate middleware", () => {
       roleId: validPayload.roleId,
       systemRole: "SUPER_ADMIN",
       isActive: true,
+      preferredLocale: null,
     });
 
     const { req, res, next } = createMocks(`Bearer ${token}`);
@@ -244,6 +285,7 @@ describe("authenticate middleware", () => {
       roleId: validPayload.roleId,
       systemRole: null,
       isActive: true,
+      preferredLocale: null,
     });
 
     const { req, res, next } = createMocks(`Bearer ${token}`);
@@ -268,6 +310,7 @@ describe("authenticate middleware", () => {
       roleId: null,
       systemRole: null,
       isActive: true,
+      preferredLocale: null,
     });
 
     const { req, res, next } = createMocks(`Bearer ${token}`);
@@ -290,6 +333,7 @@ describe("authenticate middleware", () => {
       ...superAdminPayload,
       id: superAdminPayload.userId,
       isActive: true,
+      preferredLocale: null,
     });
 
     const token = createToken(superAdminPayload);
@@ -303,7 +347,45 @@ describe("authenticate middleware", () => {
       roleId: null,
       systemRole: "SUPER_ADMIN",
     });
+
+    expect(tenantFindUnique).not.toHaveBeenCalled();
+    expect(res.locals.locale).toBe("fr");
     expect(next).toHaveBeenCalledOnce();
     expect(res.status).not.toHaveBeenCalled();
   });
+
+  it.each(supportedLocales)(
+    "localise l'erreur de token manquant en %s",
+    async (locale) => {
+      const { req, res, next } = createMocks(undefined, locale);
+
+      await authenticate(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: translate("auth.tokenMissing", locale),
+      });
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(supportedLocales)(
+    "localise l'erreur de token invalide en %s",
+    async (locale) => {
+      const { req, res, next } = createMocks(
+        "Bearer token-invalide",
+        locale,
+      );
+
+      await authenticate(req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: translate("auth.tokenInvalid", locale),
+      });
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
 });

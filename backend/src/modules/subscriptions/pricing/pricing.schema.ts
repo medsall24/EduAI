@@ -40,17 +40,14 @@ export const createPriceSchema = z.object({
   // Montant positif ou nul pour permettre les offres gratuites.
   amount: z
     .number()
-    .finite("Le montant doit être un nombre valide.")
-    .nonnegative("Le montant ne peut pas être négatif."),
+    .finite()
+    .nonnegative(),
 
   // Code devise de trois lettres majuscules.
   currency: z
     .string()
     .trim()
-    .regex(
-      /^[A-Z]{3}$/,
-      "La devise doit être un code de trois lettres majuscules.",
-    ),
+    .regex(/^[A-Z]{3}$/),
 
   // Périodicité du tarif.
   interval: pricingIntervalSchema,
@@ -58,8 +55,8 @@ export const createPriceSchema = z.object({
   // Nombre d'intervalles : 1 mois, 3 mois, 2 années, etc.
   intervalCount: z
     .number()
-    .int("Le nombre d'intervalles doit être un entier.")
-    .positive("Le nombre d'intervalles doit être supérieur à zéro.")
+    .int()
+    .positive()
     .default(1),
 }).strict();
 
@@ -71,22 +68,22 @@ export const createPriceSchema = z.object({
  * Valide l'identifiant d'un plan SaaS ou Learning.
  */
 export const pricingPlanIdSchema = z.object({
-  planId: z.string().uuid("Identifiant de plan invalide."),
+  planId: z.string().uuid(),
 }).strict();
 
 /**
  * Valide l'identifiant d'un tarif.
  */
 export const pricingPriceIdSchema = z.object({
-  priceId: z.string().uuid("Identifiant de tarif invalide."),
+  priceId: z.string().uuid(),
 }).strict();
 
 /**
  * Valide les identifiants nécessaires à la désactivation d'un tarif.
  */
 export const deactivatePriceSchema = z.object({
-  planId: z.string().uuid("Identifiant de plan invalide."),
-  priceId: z.string().uuid("Identifiant de tarif invalide."),
+  planId: z.string().uuid(),
+  priceId: z.string().uuid(),
 }).strict();
 
 // -----------------------------------------------------------------------------

@@ -12,6 +12,8 @@ model Tenant {
   name                  String
   slug                  String                 @unique
   status                TenantStatus           @default(ACTIVE)
+  // Langue par défaut de cette organisation.
+  defaultLocale         AppLocale              @default(FR)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   categories            Category[]
@@ -87,6 +89,8 @@ model User {
   passwordHash            String
   isActive                Boolean                @default(true)
   emailVerified           Boolean                @default(false)
+  // Préférence linguistique personnelle ; null = aucune préférence enregistrée.
+  preferredLocale        AppLocale?
   createdAt               DateTime               @default(now())
   updatedAt               DateTime               @updatedAt
   enrollments             Enrollment[]
@@ -878,6 +882,14 @@ model PaymentWebhookEvent {
   @@unique([providerCode, eventId])
   @@index([providerCode, status, receivedAt])
   @@index([status, receivedAt])
+}
+
+// Langues prises en charge par EDUAI.
+// Les valeurs stockées dans PostgreSQL restent en minuscules.
+enum AppLocale {
+  FR @map("fr")
+  EN @map("en")
+  AR @map("ar")
 }
 
 enum SystemRole {

@@ -25,6 +25,7 @@ import paymentRoutes from "./modules/subscriptions/payments/payment.routes.js";
 import billingRoutes from "./modules/subscriptions/billing/billing.routes.js";
 import webhookRoutes from "./modules/subscriptions/webhooks/webhook.routes.js";
 
+import { i18nMiddleware } from "./modules/i18n/i18n.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 
 const app = express();
@@ -32,8 +33,7 @@ const app = express();
 // Sécurité des en-têtes HTTP.
 app.use(helmet());
 
-// CORS : les origines seront configurées via CORS_ORIGINS.
-// Sans Origin, les clients non-navigateurs (ex. Postman) restent utilisables.
+// Configuration CORS.
 const allowedOrigins = (process.env.CORS_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
@@ -47,14 +47,19 @@ app.use(
         return;
       }
 
-     callback(null, false);    },
+      callback(null, false);
+    },
     credentials: true,
   }),
 );
 
-// Routes Webhooks : elles doivent recevoir le corps brut avant express.json().
-app.use("/api/subscriptions/webhooks", webhookRoutes);
+// Internationalisation : détection de la langue de la requête.
+// Ce middleware ne lit et ne modifie pas le corps de la requête.
+app.use(i18nMiddleware);
 
+// IMPORTANT : les webhooks doivent être enregistrés avant express.json().
+// Leur middleware doit pouvoir lire le corps brut pour vérifier les signatures.
+app.use("/api/subscriptions/webhooks", webhookRoutes);
 
 // Limitation de la taille des corps JSON.
 app.use(express.json({ limit: "1mb" }));

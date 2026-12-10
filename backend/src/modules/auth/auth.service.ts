@@ -1,3 +1,4 @@
+
 import { prisma } from "../../config/prisma.js";
 
 import {
@@ -26,8 +27,7 @@ import type { RegisterInput } from "./auth.schema.js";
 // La logique métier reste indépendante des contrôleurs HTTP.
 export class AuthService {
   // Récupère le tenant utilisé par l'environnement de développement.
-  // Cette méthode est temporaire et sera remplacée par un contexte
-  // de tenant déterminé par l'authentification et les règles métier.
+  // Cette méthode reste temporaire.
   async getDevelopmentTenant() {
     const tenant = await prisma.tenant.findUnique({
       where: {
@@ -41,7 +41,11 @@ export class AuthService {
     });
 
     if (!tenant) {
-      throw new Error("Development tenant not found");
+      throw new AppError(
+        404,
+        "Development tenant not found",
+        "common.notFound",
+      );
     }
 
     return tenant;
@@ -52,7 +56,6 @@ export class AuthService {
     tenantId: string,
     input: RegisterInput,
   ) {
-    // Vérifie que le rôle demandé appartient bien au tenant.
     const role = await prisma.role.findFirst({
       where: {
         tenantId,
@@ -61,7 +64,11 @@ export class AuthService {
     });
 
     if (!role) {
-      throw new Error("Role not found in this tenant");
+      throw new AppError(
+        404,
+        "Role not found in this tenant",
+        "common.notFound",
+      );
     }
 
     // Vérifie que l'adresse email n'est pas déjà utilisée.
@@ -72,13 +79,16 @@ export class AuthService {
     });
 
     if (existingUser) {
-      throw new Error("Email already registered");
+      throw new AppError(
+        409,
+        "Email already registered",
+        "common.conflict",
+      );
     }
 
     // Le mot de passe n'est jamais stocké en clair.
     const passwordHash = await hashPassword(input.password);
 
-    // Création du compte avec uniquement le hash du mot de passe.
     return prisma.user.create({
       data: {
         tenantId,
@@ -155,21 +165,19 @@ export class AuthService {
       password,
     );
 
-    // Utilise une réponse générique afin de ne pas révéler
-    // si l'adresse email existe ou si seul le mot de passe est incorrect.
+    // Réponse générique pour ne pas révéler l'existence du compte.
     if (!authUser) {
       throw new AppError(
         401,
         "Invalid email or password",
+        "auth.invalidCredentials",
       );
     }
 
     const accessToken = this.generateAccessToken(authUser);
     const refreshToken = generateRefreshToken(authUser);
 
-    const refreshTokenHash =
-      hashRefreshToken(refreshToken);
-
+    const refreshTokenHash = hashRefreshToken(refreshToken);
     const expiresAt = getRefreshTokenExpiration();
 
     await prisma.session.create({
@@ -187,19 +195,17 @@ export class AuthService {
     };
   }
 
-  // Génère un access token à partir du contexte utilisateur authentifié.
+  // Génère un access token à partir du contexte utilisateur.
   generateAccessToken(authUser: AuthUser): string {
     return generateAccessToken(authUser);
   }
 
   // Renouvelle l'access token à partir d'un refresh token valide.
-  // Le refresh token est également soumis à une session persistée
-  // et à une rotation afin de limiter sa réutilisation.
+  // Le refresh token est soumis à une session persistée et à une rotation.
   async refreshAccessToken(refreshToken: string) {
     const { userId } = verifyRefreshToken(refreshToken);
 
-    const refreshTokenHash =
-      hashRefreshToken(refreshToken);
+    const refreshTokenHash = hashRefreshToken(refreshToken);
 
     const session = await prisma.session.findUnique({
       where: {
@@ -222,6 +228,7 @@ export class AuthService {
       throw new AppError(
         401,
         "Invalid or expired refresh session",
+        "auth.tokenInvalid",
       );
     }
 
@@ -239,7 +246,11 @@ export class AuthService {
     });
 
     if (!user || !user.isActive) {
-      throw new Error("Authentication failed");
+      throw new AppError(
+        401,
+        "Authentication failed",
+        "auth.tokenInvalid",
+      );
     }
 
     const authUser: AuthUser = {
@@ -250,45 +261,46 @@ export class AuthService {
     };
 
     const accessToken = generateAccessToken(authUser);
-
     const newRefreshToken = generateRefreshToken(authUser);
 
     const newRefreshTokenHash =
       hashRefreshToken(newRefreshToken);
 
-    const newExpiresAt =
-      getRefreshTokenExpiration();
+    const newExpiresAt = getRefreshTokenExpiration();
 
-  await prisma.$transaction(async (tx) => {
-  const result = await tx.session.updateMany({
-    where: {
-      id: session.id,
-      userId: authUser.userId,
-      revokedAt: null,
-      expiresAt: {
-        gt: new Date(),
-      },
-    },
-    data: {
-      revokedAt: new Date(),
-    },
-  });
+    // Rotation atomique : l'ancienne session est révoquée
+    // uniquement si elle est toujours active et non expirée.
+    await prisma.$transaction(async (tx) => {
+      const result = await tx.session.updateMany({
+        where: {
+          id: session.id,
+          userId: authUser.userId,
+          revokedAt: null,
+          expiresAt: {
+            gt: new Date(),
+          },
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
 
-  if (result.count !== 1) {
-    throw new AppError(
-      401,
-      "Invalid or expired refresh session",
-    );
-  }
+      if (result.count !== 1) {
+        throw new AppError(
+          401,
+          "Invalid or expired refresh session",
+          "auth.tokenInvalid",
+        );
+      }
 
-  await tx.session.create({
-    data: {
-      userId: authUser.userId,
-      refreshTokenHash: newRefreshTokenHash,
-      expiresAt: newExpiresAt,
-    },
-  });
-});
+      await tx.session.create({
+        data: {
+          userId: authUser.userId,
+          refreshTokenHash: newRefreshTokenHash,
+          expiresAt: newExpiresAt,
+        },
+      });
+    });
 
     return {
       accessToken,
@@ -299,8 +311,7 @@ export class AuthService {
 
   // Révoque la session associée au refresh token.
   async logout(refreshToken: string): Promise<void> {
-    const refreshTokenHash =
-      hashRefreshToken(refreshToken);
+    const refreshTokenHash = hashRefreshToken(refreshToken);
 
     await prisma.session.updateMany({
       where: {

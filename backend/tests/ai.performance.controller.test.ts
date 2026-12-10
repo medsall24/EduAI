@@ -5,22 +5,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 
-// Prépare les mocks avant leur utilisation par les modules importés.
 const {
   userFindFirst,
+  tenantFindUnique,
   rolePermissionFindFirst,
   getLearnerPerformanceMock,
 } = vi.hoisted(() => ({
   userFindFirst: vi.fn(),
+  tenantFindUnique: vi.fn(),
   rolePermissionFindFirst: vi.fn(),
   getLearnerPerformanceMock: vi.fn(),
 }));
 
-// Simule Prisma pour ne pas dépendre d'une base de données réelle.
 vi.mock("../src/config/prisma.js", () => ({
   prisma: {
     user: {
       findFirst: userFindFirst,
+    },
+    tenant: {
+      findUnique: tenantFindUnique,
     },
     rolePermission: {
       findFirst: rolePermissionFindFirst,
@@ -28,19 +31,16 @@ vi.mock("../src/config/prisma.js", () => ({
   },
 }));
 
-// Utilise un secret exclusivement réservé aux tests.
 vi.mock("../src/config/jwt.js", () => ({
   jwtConfig: {
     accessSecret: "test-access-secret-for-unit-tests",
   },
 }));
 
-// Isole le contrôleur de son service métier.
 vi.mock("../src/modules/ai/ai.performance.service.js", () => ({
   getLearnerPerformance: getLearnerPerformanceMock,
 }));
 
-// Importe l'application après la déclaration des mocks.
 import app from "../src/app.js";
 
 const accessSecret = "test-access-secret-for-unit-tests";
@@ -73,7 +73,6 @@ const performanceResult = {
   attempts: [],
 };
 
-// Génère un véritable JWT de test compatible avec authenticate.
 function createToken() {
   return jwt.sign(
     {
@@ -87,7 +86,6 @@ function createToken() {
   );
 }
 
-// Configure les réponses simulées des contrôles d'authentification.
 function mockAuthorizedLearner() {
   userFindFirst.mockResolvedValue({
     id: userId,
@@ -95,6 +93,11 @@ function mockAuthorizedLearner() {
     roleId,
     systemRole: null,
     isActive: true,
+    preferredLocale: null,
+  });
+
+  tenantFindUnique.mockResolvedValue({
+    defaultLocale: "FR",
   });
 
   rolePermissionFindFirst.mockResolvedValue({
@@ -118,6 +121,7 @@ describe("AI performance controller — intégration HTTP", () => {
     expect(response.body.success).toBe(false);
 
     expect(userFindFirst).not.toHaveBeenCalled();
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(getLearnerPerformanceMock).not.toHaveBeenCalled();
   });
 
@@ -138,6 +142,7 @@ describe("AI performance controller — intégration HTTP", () => {
       .set("Authorization", `Bearer ${createToken()}`);
 
     expect(response.status).toBe(401);
+    expect(tenantFindUnique).not.toHaveBeenCalled();
     expect(rolePermissionFindFirst).not.toHaveBeenCalled();
     expect(getLearnerPerformanceMock).not.toHaveBeenCalled();
   });
@@ -184,11 +189,10 @@ describe("AI performance controller — intégration HTTP", () => {
       .get("/api/ai/performance")
       .set("Authorization", `Bearer ${createToken()}`);
 
-    // Une erreur inconnue du gestionnaire central produit HTTP 500.
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
-      message: "Internal server error",
+      message: "Une erreur interne est survenue.",
     });
   });
 });

@@ -51,7 +51,10 @@ function getTenantId(user: SubscriptionUserContext): string | null {
     !user.tenantId ||
     !user.roleId
   ) {
-    throw new AppError(403, "Contexte utilisateur invalide.");
+    throw new AppError(
+      403,
+      "subscriptions.payments.invalidUserContext",
+    );
   }
 
   return user.tenantId;
@@ -71,7 +74,7 @@ async function getTenantRole(
   if (!tenantId || !user.roleId) {
     throw new AppError(
       403,
-      "Cette opération nécessite un utilisateur appartenant à un tenant.",
+      "subscriptions.payments.tenantRequired",
     );
   }
 
@@ -86,7 +89,10 @@ async function getTenantRole(
   });
 
   if (!role) {
-    throw new AppError(403, "Rôle utilisateur introuvable.");
+    throw new AppError(
+      403,
+      "subscriptions.payments.roleNotFound",
+    );
   }
 
   return role.name;
@@ -137,7 +143,7 @@ export async function createPayment(
     if (!["TENANT_ADMIN", "APPRENANT"].includes(roleName)) {
       throw new AppError(
         403,
-        "Vous ne disposez pas des droits nécessaires pour effectuer un paiement.",
+        "subscriptions.payments.accessDenied",
       );
     }
   }
@@ -154,23 +160,32 @@ export async function createPayment(
   });
 
   if (!invoice) {
-    throw new AppError(404, "Facture introuvable ou inaccessible.");
+    throw new AppError(
+      404,
+      "subscriptions.payments.invoiceNotFound",
+    );
   }
 
   // Une facture annulée ou déjà réglée ne peut pas être payée.
   if (invoice.status === "PAID") {
-    throw new AppError(409, "Cette facture est déjà réglée.");
+    throw new AppError(
+      409,
+      "subscriptions.payments.invoiceAlreadyPaid",
+    );
   }
 
   if (invoice.status === "CANCELLED") {
-    throw new AppError(409, "Cette facture a été annulée.");
+    throw new AppError(
+      409,
+      "subscriptions.payments.invoiceCancelled",
+    );
   }
 
   // Seules les factures émises ou en retard sont payables.
   if (!["ISSUED", "OVERDUE"].includes(invoice.status)) {
     throw new AppError(
       409,
-      "Cette facture n'est pas disponible pour le paiement.",
+      "subscriptions.payments.invoiceNotPayable",
     );
   }
 
@@ -186,9 +201,10 @@ export async function createPayment(
     // Une même clé ne doit jamais être réutilisée pour une autre facture.
     if (existingIdempotentPayment.invoiceId !== invoice.id) {
       throw new AppError(
-        409,
-        "Cette clé d'idempotence est déjà utilisée pour une autre facture.",
-      );
+  409,
+  "Cette clé d'idempotence est déjà utilisée pour une autre facture.",
+  "subscriptions.payments.idempotencyConflict",
+);
     }
 
     // Retourner le paiement initial plutôt que créer un doublon.
@@ -210,6 +226,7 @@ export async function createPayment(
     throw new AppError(
       409,
       "Un paiement est déjà en cours ou a déjà été effectué pour cette facture.",
+      "subscriptions.payments.alreadyPending",
     );
   }
 
@@ -255,9 +272,10 @@ export async function createPayment(
     if (concurrentIdempotentPayment) {
       if (concurrentIdempotentPayment.invoiceId !== invoice.id) {
         throw new AppError(
-          409,
-          "Cette clé d'idempotence est déjà utilisée pour une autre facture.",
-        );
+  409,
+  "Cette clé d'idempotence est déjà utilisée pour une autre facture.",
+  "subscriptions.payments.idempotencyConflict",
+);
       }
 
       // Retourner le paiement déjà créé par la requête concurrente.
@@ -280,6 +298,7 @@ export async function createPayment(
       throw new AppError(
         409,
         "Un paiement est déjà en cours ou a déjà été effectué pour cette facture.",
+        "subscriptions.payments.alreadyPending",
       );
     }
 
@@ -313,7 +332,7 @@ export async function getPayment(
     if (!["TENANT_ADMIN", "APPRENANT"].includes(roleName)) {
       throw new AppError(
         403,
-        "Vous ne disposez pas des droits nécessaires.",
+        "subscriptions.payments.accessDenied",
       );
     }
   }
@@ -346,7 +365,10 @@ export async function getPayment(
   });
 
   if (!payment) {
-    throw new AppError(404, "Paiement introuvable ou inaccessible.");
+    throw new AppError(
+      404,
+      "subscriptions.payments.notFound",
+    );
   }
 
   return payment;
@@ -376,7 +398,7 @@ export async function listPayments(
     if (!["TENANT_ADMIN", "APPRENANT"].includes(roleName)) {
       throw new AppError(
         403,
-        "Vous ne disposez pas des droits nécessaires.",
+        "subscriptions.payments.accessDenied",
       );
     }
   }

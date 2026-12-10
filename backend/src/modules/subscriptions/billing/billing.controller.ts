@@ -1,3 +1,4 @@
+
 /**
  * EDUAI - Module Gestion des abonnements
  * Fichier : billing.controller.ts
@@ -7,7 +8,7 @@
  * - Valider les données avec Zod.
  * - Récupérer le contexte de l'utilisateur authentifié.
  * - Appeler les services métier Billing.
- * - Retourner des réponses JSON uniformes.
+ * - Retourner des réponses JSON uniformes et traduites.
  * - Transmettre les erreurs au middleware centralisé.
  */
 
@@ -18,6 +19,8 @@ import type {
 } from "express";
 
 import { AppError } from "../../../errors/app-error.js";
+import { translate } from "../../i18n/i18n.service.js";
+import type { SupportedLocale } from "../../i18n/i18n.types.js";
 
 import {
   invoiceIdSchema,
@@ -34,13 +37,38 @@ import {
 } from "./billing.service.js";
 
 // -----------------------------------------------------------------------------
+// GESTION DE LA LANGUE
+// -----------------------------------------------------------------------------
+
+/**
+ * Récupère la langue déterminée par le middleware i18n.
+ * Le français est utilisé comme langue de secours si le middleware
+ * n'a pas renseigné res.locals.locale.
+ */
+function getRequestLocale(res: Response): SupportedLocale {
+  const locale = res.locals?.locale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return "fr";
+}
+
+// -----------------------------------------------------------------------------
 // CONTEXTE UTILISATEUR
 // -----------------------------------------------------------------------------
 
-// Récupère le contexte utilisateur renseigné par authenticate.
+/**
+ * Récupère le contexte utilisateur renseigné par authenticate.
+ */
 function getUserContext(req: Request) {
   if (!req.user) {
-    throw new AppError(401, "Authentification requise.");
+    throw new AppError(
+      401,
+      "Authentification requise.",
+      "subscriptions.billing.authRequired",
+    );
   }
 
   return req.user;
@@ -50,12 +78,18 @@ function getUserContext(req: Request) {
 // VALIDATION DE L'IDENTIFIANT
 // -----------------------------------------------------------------------------
 
-// Vérifie l'identifiant de facture transmis dans l'URL.
+/**
+ * Vérifie l'identifiant de facture transmis dans l'URL.
+ */
 function validateInvoiceId(req: Request): string {
   const validation = invoiceIdSchema.safeParse(req.params);
 
   if (!validation.success) {
-    throw new AppError(400, "Identifiant de facture invalide.");
+    throw new AppError(
+      400,
+      "Identifiant de facture invalide.",
+      "subscriptions.billing.invalidInvoiceId",
+    );
   }
 
   return validation.data.invoiceId;
@@ -65,19 +99,26 @@ function validateInvoiceId(req: Request): string {
 // ÉMISSION D'UNE FACTURE
 // -----------------------------------------------------------------------------
 
-// POST /:invoiceId/issue
+/**
+ * POST /:invoiceId/issue
+ */
 export async function issueInvoiceController(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    const locale = getRequestLocale(res);
     const invoiceId = validateInvoiceId(req);
 
     const validation = issueInvoiceSchema.safeParse(req.body ?? {});
 
     if (!validation.success) {
-      throw new AppError(400, "Données d'émission invalides.");
+      throw new AppError(
+        400,
+        "Données d'émission invalides.",
+        "subscriptions.billing.invalidIssueData",
+      );
     }
 
     const data = await issueInvoice(
@@ -88,7 +129,10 @@ export async function issueInvoiceController(
 
     res.status(200).json({
       success: true,
-      message: "Facture émise avec succès.",
+      message: translate(
+        "subscriptions.billing.invoiceIssued",
+        locale,
+      ),
       data,
     });
   } catch (error) {
@@ -100,13 +144,16 @@ export async function issueInvoiceController(
 // CONSULTATION D'UNE FACTURE
 // -----------------------------------------------------------------------------
 
-// GET /:invoiceId
+/**
+ * GET /:invoiceId
+ */
 export async function getInvoiceController(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    const locale = getRequestLocale(res);
     const invoiceId = validateInvoiceId(req);
 
     const data = await getInvoiceById(
@@ -116,7 +163,10 @@ export async function getInvoiceController(
 
     res.status(200).json({
       success: true,
-      message: "Facture récupérée avec succès.",
+      message: translate(
+        "subscriptions.billing.invoiceRetrieved",
+        locale,
+      ),
       data,
     });
   } catch (error) {
@@ -128,17 +178,24 @@ export async function getInvoiceController(
 // LISTE DES FACTURES
 // -----------------------------------------------------------------------------
 
-// GET /
+/**
+ * GET /
+ */
 export async function listInvoicesController(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    const locale = getRequestLocale(res);
     const validation = listInvoicesQuerySchema.safeParse(req.query);
 
     if (!validation.success) {
-      throw new AppError(400, "Paramètres de facturation invalides.");
+      throw new AppError(
+        400,
+        "Paramètres de facturation invalides.",
+        "subscriptions.billing.invalidBillingParams",
+      );
     }
 
     const data = await listInvoices(
@@ -148,7 +205,10 @@ export async function listInvoicesController(
 
     res.status(200).json({
       success: true,
-      message: "Liste des factures récupérée avec succès.",
+      message: translate(
+        "subscriptions.billing.invoiceListRetrieved",
+        locale,
+      ),
       data,
     });
   } catch (error) {
@@ -160,13 +220,16 @@ export async function listInvoicesController(
 // ANNULATION D'UNE FACTURE
 // -----------------------------------------------------------------------------
 
-// POST /:invoiceId/cancel
+/**
+ * POST /:invoiceId/cancel
+ */
 export async function cancelInvoiceController(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    const locale = getRequestLocale(res);
     const invoiceId = validateInvoiceId(req);
 
     const data = await cancelInvoice(
@@ -176,7 +239,10 @@ export async function cancelInvoiceController(
 
     res.status(200).json({
       success: true,
-      message: "Facture annulée avec succès.",
+      message: translate(
+        "subscriptions.billing.invoiceCancelled",
+        locale,
+      ),
       data,
     });
   } catch (error) {
@@ -188,20 +254,27 @@ export async function cancelInvoiceController(
 // STATISTIQUES DE FACTURATION
 // -----------------------------------------------------------------------------
 
-// GET /statistics
+/**
+ * GET /statistics
+ */
 export async function getBillingStatisticsController(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    const locale = getRequestLocale(res);
+
     const data = await getBillingStatistics(
       getUserContext(req),
     );
 
     res.status(200).json({
       success: true,
-      message: "Statistiques de facturation récupérées avec succès.",
+      message: translate(
+        "subscriptions.billing.statisticsRetrieved",
+        locale,
+      ),
       data,
     });
   } catch (error) {
