@@ -41,14 +41,11 @@ export class UserService {
     });
 
     if (!role) {
-      throw new AppError(400, "Invalid role for this tenant");
+      throw new AppError(400, "users.invalidRole");
     }
 
     if (role.name === "TENANT_ADMIN") {
-      throw new AppError(
-        403,
-        "TENANT_ADMIN cannot be assigned through ordinary user management",
-      );
+      throw new AppError(403, "users.tenantAdminAssignmentForbidden");
     }
   }
 
@@ -67,7 +64,7 @@ export class UserService {
     });
 
     if (existingUser) {
-      throw new AppError(409, "Email is already in use");
+      throw new AppError(409, "users.emailAlreadyInUse");
     }
 
     const passwordHash = await hashPassword(input.password);
@@ -196,7 +193,7 @@ export class UserService {
     });
 
     if (!user) {
-      throw new AppError(404, "User not found");
+      throw new AppError(404, "common.notFound");
     }
 
     return user;
@@ -226,7 +223,7 @@ export class UserService {
       });
 
       if (existingUser) {
-        throw new AppError(409, "Email is already in use");
+        throw new AppError(409, "users.emailAlreadyInUse");
       }
     }
 
@@ -280,7 +277,7 @@ export class UserService {
     });
 
     if (!existingUser || !existingUser.isActive) {
-      throw new AppError(404, "User not found");
+      throw new AppError(404, "common.notFound");
     }
 
     const updatedUser = await prisma.user.update({
@@ -298,7 +295,7 @@ export class UserService {
     });
 
     return {
-      message: "Language preference updated successfully",
+      messageKey: "users.localeUpdated",
       data: {
         userId: updatedUser.id,
         preferredLocale:
@@ -368,7 +365,7 @@ export class UserService {
     if (formationCount > 0 || enrollmentCount > 0) {
       throw new AppError(
         409,
-        "User cannot be deleted because they are linked to formations or enrollments",
+        "users.deletionBlockedByDependencies",
       );
     }
 
@@ -382,7 +379,7 @@ export class UserService {
     });
 
     return {
-      message: "User deleted successfully",
+      messageKey: "users.deleted",
     };
   }
 }

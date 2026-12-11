@@ -8,6 +8,13 @@ import type {
 import { AppError } from "../../errors/app-error.js";
 
 import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
+
+import { translate } from "../i18n/i18n.service.js";
+
+import {
   createUserSchema,
   listUsersQuerySchema,
   updateUserSchema,
@@ -22,6 +29,19 @@ export class UserController {
   private readonly userService = new UserService();
 
   /**
+   * Récupère la langue active de la requête.
+   */
+  private getLocale(res: Response): SupportedLocale {
+    const locale = res.locals.locale ?? res.locals.browserLocale;
+
+    if (locale === "fr" || locale === "en" || locale === "ar") {
+      return locale;
+    }
+
+    return DEFAULT_LOCALE;
+  }
+
+  /**
    * Crée un utilisateur dans le tenant courant.
    */
   async create(
@@ -30,16 +50,17 @@ export class UserController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = this.getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const parsed = createUserSchema.safeParse(req.body);
 
       if (!parsed.success) {
-        throw new AppError(400, "Invalid user data");
+        throw new AppError(400, "users.invalidData");
       }
 
       const user = await this.userService.create(
@@ -49,7 +70,7 @@ export class UserController {
 
       res.status(201).json({
         success: true,
-        message: "User created successfully",
+        message: translate("users.created", locale),
         data: user,
       });
     } catch (error) {
@@ -69,13 +90,13 @@ export class UserController {
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const parsed = listUsersQuerySchema.safeParse(req.query);
 
       if (!parsed.success) {
-        throw new AppError(400, "Invalid query parameters");
+        throw new AppError(400, "users.invalidQuery");
       }
 
       const result = await this.userService.findAll(
@@ -104,13 +125,13 @@ export class UserController {
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const parsed = userIdSchema.safeParse(req.params);
 
       if (!parsed.success) {
-        throw new AppError(400, "Invalid user ID");
+        throw new AppError(400, "users.invalidId");
       }
 
       const user = await this.userService.findById(
@@ -136,22 +157,23 @@ export class UserController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = this.getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const idParsed = userIdSchema.safeParse(req.params);
 
       if (!idParsed.success) {
-        throw new AppError(400, "Invalid user ID");
+        throw new AppError(400, "users.invalidId");
       }
 
       const bodyParsed = updateUserSchema.safeParse(req.body);
 
       if (!bodyParsed.success) {
-        throw new AppError(400, "Invalid user data");
+        throw new AppError(400, "users.invalidData");
       }
 
       const user = await this.userService.update(
@@ -162,7 +184,7 @@ export class UserController {
 
       res.status(200).json({
         success: true,
-        message: "User updated successfully",
+        message: translate("users.updated", locale),
         data: user,
       });
     } catch (error) {
@@ -179,23 +201,24 @@ export class UserController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = this.getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const idParsed = userIdSchema.safeParse(req.params);
 
       if (!idParsed.success) {
-        throw new AppError(400, "Invalid user ID");
+        throw new AppError(400, "users.invalidId");
       }
 
       const bodyParsed =
         updateUserStatusSchema.safeParse(req.body);
 
       if (!bodyParsed.success) {
-        throw new AppError(400, "Invalid status data");
+        throw new AppError(400, "users.invalidStatusData");
       }
 
       const user = await this.userService.updateStatus(
@@ -206,7 +229,7 @@ export class UserController {
 
       res.status(200).json({
         success: true,
-        message: "User status updated successfully",
+        message: translate("users.statusUpdated", locale),
         data: user,
       });
     } catch (error) {
@@ -226,16 +249,17 @@ export class UserController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = this.getLocale(res);
       const userId = req.user?.userId;
 
       if (!userId) {
-        throw new AppError(401, "Authentication required");
+        throw new AppError(401, "users.authenticationRequired");
       }
 
       const parsed = updateUserLocaleSchema.safeParse(req.body);
 
       if (!parsed.success) {
-        throw new AppError(400, "Invalid language preference");
+        throw new AppError(400, "users.invalidLanguagePreference");
       }
 
       const result = await this.userService.updateMyLocale(
@@ -245,7 +269,8 @@ export class UserController {
 
       res.status(200).json({
         success: true,
-        ...result,
+        message: translate(result.messageKey, locale),
+        data: result.data,
       });
     } catch (error) {
       next(error);
@@ -261,16 +286,17 @@ export class UserController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = this.getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
-        throw new AppError(403, "Tenant context is required");
+        throw new AppError(403, "users.tenantContextRequired");
       }
 
       const parsed = userIdSchema.safeParse(req.params);
 
       if (!parsed.success) {
-        throw new AppError(400, "Invalid user ID");
+        throw new AppError(400, "users.invalidId");
       }
 
       const result = await this.userService.delete(
@@ -280,7 +306,7 @@ export class UserController {
 
       res.status(200).json({
         success: true,
-        data: result,
+        message: translate(result.messageKey, locale),
       });
     } catch (error) {
       next(error);

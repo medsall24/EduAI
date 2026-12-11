@@ -47,6 +47,22 @@ export const en: TranslationDictionary = {
     deleted: "User deleted successfully.",
     emailAlreadyExists: "This email address is already in use.",
     invalidRole: "The specified role is invalid.",
+      tenantContextRequired: "Organization context is required.",
+  invalidData: "The user data is invalid.",
+  invalidQuery: "The search parameters are invalid.",
+  invalidId: "The user identifier is invalid.",
+  invalidStatusData: "The user status data is invalid.",
+  authenticationRequired: "Authentication is required.",
+  invalidLanguagePreference: "The language preference is invalid.",
+  atLeastOneFieldRequired: "At least one field must be provided.",
+  pageMustBePositive: "The page number must be greater than or equal to 1.",
+  limitMustBePositive: "The limit must be greater than or equal to 1.",
+  limitTooLarge: "The limit must not exceed 100 users.",
+  searchTooLong: "The search query must not exceed 100 characters.",
+  tenantAdminAssignmentForbidden: "The tenant administrator role cannot be assigned through ordinary user management.",
+  deletionBlockedByDependencies: "This user cannot be deleted because they are linked to courses or enrollments.",
+  localeUpdated: "Your language preference has been updated successfully.",
+  statusUpdated: "The user's status has been updated successfully."
   },
 
   tenants: {
@@ -363,6 +379,10 @@ export const en: TranslationDictionary = {
     lastNameTooShort: "Last name must contain at least 2 characters.",
     lastNameTooLong: "Last name must not exceed 100 characters.",
     emailTooLong: "Email address must not exceed 255 characters.",
+
+invalidUuid: "The provided identifier is not a valid UUID.",
+invalidInteger: "The value must be an integer.",
+
   },
 
   pagination: {

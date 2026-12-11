@@ -45,6 +45,24 @@ export const ar: TranslationDictionary = {
     deleted: "تم حذف المستخدم بنجاح.",
     emailAlreadyExists: "هذا البريد الإلكتروني مستخدم بالفعل.",
     invalidRole: "الدور المحدد غير صالح.",
+
+tenantContextRequired: "سياق المؤسسة مطلوب.",
+invalidData: "بيانات المستخدم غير صالحة.",
+invalidQuery: "معلمات البحث غير صالحة.",
+invalidId: "معرّف المستخدم غير صالح.",
+invalidStatusData: "بيانات حالة المستخدم غير صالحة.",
+authenticationRequired: "المصادقة مطلوبة.",
+invalidLanguagePreference: "تفضيل اللغة غير صالح.",
+atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
+pageMustBePositive: "يجب أن يكون رقم الصفحة أكبر من أو يساوي 1.",
+limitMustBePositive: "يجب أن يكون الحد أكبر من أو يساوي 1.",
+limitTooLarge: "يجب ألا يتجاوز الحد 100 مستخدم.",
+searchTooLong: "يجب ألا يتجاوز نص البحث 100 حرف.",
+tenantAdminAssignmentForbidden: "لا يمكن تعيين دور مسؤول المؤسسة من خلال الإدارة العادية للمستخدمين.",
+deletionBlockedByDependencies: "لا يمكن حذف هذا المستخدم لأنه مرتبط بدورات تدريبية أو تسجيلات.",
+localeUpdated: "تم تحديث تفضيل اللغة بنجاح.",
+statusUpdated: "تم تحديث حالة المستخدم بنجاح."
+
   },
 
   tenants: {
@@ -362,6 +380,10 @@ export const ar: TranslationDictionary = {
     tooShort: "القيمة المقدمة قصيرة جداً.",
     tooLong: "القيمة المقدمة طويلة جداً.",
     invalidLanguage: "اللغة المحددة غير مدعومة.",
+
+invalidUuid: "المعرّف المقدم ليس UUID صالحاً.",
+invalidInteger: "يجب أن تكون القيمة عدداً صحيحاً."
+
   },
 
   pagination: {

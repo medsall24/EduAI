@@ -47,6 +47,23 @@ export const fr: TranslationDictionary = {
     deleted: "Utilisateur supprimé avec succès.",
     emailAlreadyExists: "Cette adresse e-mail est déjà utilisée.",
     invalidRole: "Le rôle indiqué est invalide.",
+    emailAlreadyInUse: "Cette adresse e-mail est déjà utilisée.",
+  tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+  invalidData: "Les données de l'utilisateur sont invalides.",
+  invalidQuery: "Les paramètres de recherche sont invalides.",
+  invalidId: "L'identifiant de l'utilisateur est invalide.",
+  invalidStatusData: "Les données du statut de l'utilisateur sont invalides.",
+  authenticationRequired: "Authentification requise.",
+  invalidLanguagePreference: "La préférence linguistique est invalide.",
+  atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+  pageMustBePositive: "Le numéro de page doit être supérieur ou égal à 1.",
+  limitMustBePositive: "La limite doit être supérieure ou égale à 1.",
+  limitTooLarge: "La limite ne peut pas dépasser 100 utilisateurs.",
+  searchTooLong: "La recherche ne peut pas dépasser 100 caractères.",
+  tenantAdminAssignmentForbidden: "L'attribution du rôle administrateur du tenant est interdite par la gestion ordinaire des utilisateurs.",
+  deletionBlockedByDependencies: "Cet utilisateur ne peut pas être supprimé, car il est associé à des formations ou à des inscriptions.",
+  localeUpdated: "Votre préférence linguistique a été mise à jour avec succès.",
+  statusUpdated: "Le statut de l'utilisateur a été mis à jour avec succès."
   },
 
   tenants: {
@@ -363,6 +380,10 @@ export const fr: TranslationDictionary = {
     lastNameTooShort: "Le nom doit contenir au moins 2 caractères.",
     lastNameTooLong: "Le nom ne peut pas dépasser 100 caractères.",
     emailTooLong: "L'adresse e-mail ne peut pas dépasser 255 caractères.",
+
+    invalidUuid: "L'identifiant fourni n'est pas un UUID valide.",
+    invalidInteger: "La valeur doit être un nombre entier.",
+
   },
 
   pagination: {
