@@ -1,65 +1,83 @@
+
 import { z } from "zod";
 
 export const createFormationSchema = z.object({
-  categoryId: z.string().uuid("Invalid category ID"),
-  formateurId: z.string().uuid("Invalid formateur ID"),
+  categoryId: z.string().uuid("formations.invalidCategoryId"),
+
+  formateurId: z.string().uuid("formations.invalidFormateurId"),
+
   title: z
     .string()
     .trim()
-    .min(3, "Title must contain at least 3 characters")
-    .max(255, "Title must not exceed 255 characters"),
+    .min(3, "formations.titleTooShort")
+    .max(255, "formations.titleTooLong"),
+
   slug: z
     .string()
     .trim()
-    .min(3, "Slug must contain at least 3 characters")
-    .max(255, "Slug must not exceed 255 characters")
+    .min(3, "formations.slugTooShort")
+    .max(255, "formations.slugTooLong")
     .regex(
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "Slug must contain only lowercase letters, numbers and hyphens",
+      "formations.slugInvalid",
     ),
+
   description: z
     .string()
     .trim()
-    .max(5000, "Description must not exceed 5000 characters")
+    .max(5000, "formations.descriptionTooLong")
     .optional(),
+
   thumbnailUrl: z
     .string()
     .trim()
-    .url("Invalid thumbnail URL")
+    .url("formations.invalidThumbnailUrl")
     .optional(),
 });
 
 export const updateFormationSchema = z
   .object({
-    categoryId: z.string().uuid("Invalid category ID").optional(),
-    formateurId: z.string().uuid("Invalid formateur ID").optional(),
+    categoryId: z
+      .string()
+      .uuid("formations.invalidCategoryId")
+      .optional(),
+
+    formateurId: z
+      .string()
+      .uuid("formations.invalidFormateurId")
+      .optional(),
+
     title: z
       .string()
       .trim()
-      .min(3, "Title must contain at least 3 characters")
-      .max(255, "Title must not exceed 255 characters")
+      .min(3, "formations.titleTooShort")
+      .max(255, "formations.titleTooLong")
       .optional(),
+
     slug: z
       .string()
       .trim()
-      .min(3, "Slug must contain at least 3 characters")
-      .max(255, "Slug must not exceed 255 characters")
+      .min(3, "formations.slugTooShort")
+      .max(255, "formations.slugTooLong")
       .regex(
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-        "Slug must contain only lowercase letters, numbers and hyphens",
+        "formations.slugInvalid",
       )
       .optional(),
+
     description: z
       .string()
       .trim()
-      .max(5000, "Description must not exceed 5000 characters")
+      .max(5000, "formations.descriptionTooLong")
       .optional(),
+
     thumbnailUrl: z
       .string()
       .trim()
-      .url("Invalid thumbnail URL")
+      .url("formations.invalidThumbnailUrl")
       .nullable()
       .optional(),
+
     status: z
       .enum(["DRAFT", "PUBLISHED", "ARCHIVED"])
       .optional(),
@@ -67,12 +85,12 @@ export const updateFormationSchema = z
   .refine(
     (data) => Object.keys(data).length > 0,
     {
-      message: "At least one field must be provided",
+      message: "formations.atLeastOneFieldRequired",
     },
   );
 
 export const formationIdSchema = z.object({
-  id: z.string().uuid("Invalid formation ID"),
+  id: z.string().uuid("formations.invalidId"),
 });
 
 export type CreateFormationInput = z.infer<

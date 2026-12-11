@@ -92,13 +92,36 @@ export const en: TranslationDictionary = {
     updated: "Organization updated successfully.",
   },
 
-  formations: {
-    notFound: "Course not found.",
-    created: "Course created successfully.",
-    updated: "Course updated successfully.",
-    deleted: "Course deleted successfully.",
-    unavailable: "This course is unavailable.",
-  },
+  
+formations: {
+  // General messages
+  notFound: "Formation not found.",
+  created: "Formation created successfully.",
+  updated: "Formation updated successfully.",
+  deleted: "Formation deleted successfully.",
+  unavailable: "This formation is unavailable.",
+
+  // Business errors
+  tenantContextRequired: "Organization context is required.",
+  formateurNotFound: "Trainer not found or inactive in this organization.",
+  categoryNotFound: "Category not found or inactive in this organization.",
+  slugAlreadyExists: "A formation with this slug already exists in this organization.",
+
+  // Validation messages
+  invalidData: "The formation data is invalid.",
+  invalidId: "The formation identifier is invalid.",
+  invalidCategoryId: "The category identifier is invalid.",
+  invalidFormateurId: "The trainer identifier is invalid.",
+  titleTooShort: "The title must contain at least 3 characters.",
+  titleTooLong: "The title must not exceed 255 characters.",
+  slugTooShort: "The slug must contain at least 3 characters.",
+  slugTooLong: "The slug must not exceed 255 characters.",
+  slugInvalid: "The slug must contain only lowercase letters, numbers and hyphens.",
+  descriptionTooLong: "The description must not exceed 5000 characters.",
+  invalidThumbnailUrl: "The thumbnail URL is invalid.",
+  atLeastOneFieldRequired: "At least one field must be provided.",
+},
+
 
   modules: {
     notFound: "Module not found.",

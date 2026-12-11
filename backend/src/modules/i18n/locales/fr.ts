@@ -93,13 +93,34 @@ export const fr: TranslationDictionary = {
     updated: "Organisation modifiée avec succès.",
   },
 
-  formations: {
-    notFound: "Formation introuvable.",
-    created: "Formation créée avec succès.",
-    updated: "Formation modifiée avec succès.",
-    deleted: "Formation supprimée avec succès.",
-    unavailable: "Cette formation n'est pas disponible.",
-  },
+ formations: {
+  // Messages généraux
+  notFound: "Formation introuvable.",
+  created: "Formation créée avec succès.",
+  updated: "Formation modifiée avec succès.",
+  deleted: "Formation supprimée avec succès.",
+  unavailable: "Cette formation n'est pas disponible.",
+
+  // Erreurs métier
+  tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+  formateurNotFound: "Formateur introuvable ou indisponible dans cette organisation.",
+  categoryNotFound: "Catégorie introuvable ou inactive dans cette organisation.",
+  slugAlreadyExists: "Une formation utilisant ce slug existe déjà dans cette organisation.",
+
+  // Validations
+  invalidData: "Les données de la formation sont invalides.",
+  invalidId: "L'identifiant de la formation est invalide.",
+  invalidCategoryId: "L'identifiant de la catégorie est invalide.",
+  invalidFormateurId: "L'identifiant du formateur est invalide.",
+  titleTooShort: "Le titre doit contenir au moins 3 caractères.",
+  titleTooLong: "Le titre ne doit pas dépasser 255 caractères.",
+  slugTooShort: "Le slug doit contenir au moins 3 caractères.",
+  slugTooLong: "Le slug ne doit pas dépasser 255 caractères.",
+  slugInvalid: "Le slug doit contenir uniquement des lettres minuscules, des chiffres et des tirets.",
+  descriptionTooLong: "La description ne doit pas dépasser 5000 caractères.",
+  invalidThumbnailUrl: "L'URL de la miniature est invalide.",
+  atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+},
 
   modules: {
     notFound: "Module introuvable.",
