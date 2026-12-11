@@ -27,6 +27,7 @@ export const ar: TranslationDictionary = {
     accountNotFound: "لم يتم العثور على حساب مطابق.",
     tokenMissing: "رمز المصادقة مفقود.",
     tokenInvalid: "رمز المصادقة غير صالح أو منتهي الصلاحية.",
+    authenticationRequired: "المصادقة مطلوبة.",
     accessDenied: "تم رفض الوصول.",
     passwordRequired: "كلمة المرور مطلوبة.",
     emailRequired: "البريد الإلكتروني مطلوب.",
@@ -163,6 +164,31 @@ lessons: {
   invalidId: "معرّف الدرس غير صالح.",
   atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
 },
+
+  resources: {
+    notFound: "المورد غير موجود.",
+    created: "تم إنشاء المورد بنجاح.",
+    updated: "تم تحديث المورد بنجاح.",
+    deleted: "تم حذف المورد بنجاح.",
+
+    tenantContextRequired: "سياق المؤسسة مطلوب.",
+    lessonNotFound: "الدرس غير موجود في هذه المؤسسة.",
+    positionAlreadyExists: "يوجد مورد آخر يستخدم هذا الترتيب بالفعل في هذا الدرس.",
+
+    invalidLessonId: "معرّف الدرس غير صالح.",
+    titleTooShort: "يجب ألا يقل عنوان المورد عن 3 أحرف.",
+    titleTooLong: "يجب ألا يتجاوز عنوان المورد 255 حرفاً.",
+    descriptionTooLong: "يجب ألا يتجاوز وصف المورد 5000 حرف.",
+    invalidUrl: "رابط المورد غير صالح.",
+    fileNameTooLong: "يجب ألا يتجاوز اسم الملف 255 حرفاً.",
+    mimeTypeTooLong: "يجب ألا يتجاوز نوع MIME 255 حرفاً.",
+    fileSizeNotInteger: "يجب أن يكون حجم الملف عدداً صحيحاً.",
+    fileSizeMustBePositive: "يجب أن يكون حجم الملف أكبر من صفر.",
+    positionNotInteger: "يجب أن يكون الترتيب عدداً صحيحاً.",
+    positionMustBePositive: "يجب أن يكون الترتيب أكبر من صفر.",
+    invalidId: "معرّف المورد غير صالح.",
+    atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
+  },
 
   enrollment: {
     notFound: "التسجيل غير موجود.",

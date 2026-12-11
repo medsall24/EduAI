@@ -27,6 +27,7 @@ export const fr: TranslationDictionary = {
     accountNotFound: "Aucun compte correspondant n'a été trouvé.",
     tokenMissing: "Jeton d'authentification manquant.",
     tokenInvalid: "Jeton d'authentification invalide ou expiré.",
+    authenticationRequired: "Authentification requise.",
     accessDenied: "Accès refusé.",
     passwordRequired: "Le mot de passe est obligatoire.",
     emailRequired: "L'adresse e-mail est obligatoire.",
@@ -164,6 +165,31 @@ export const fr: TranslationDictionary = {
   invalidId: "L'identifiant de la leçon est invalide.",
   atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
 },
+
+  resources: {
+    notFound: "Ressource introuvable.",
+    created: "Ressource créée avec succès.",
+    updated: "Ressource modifiée avec succès.",
+    deleted: "Ressource supprimée avec succès.",
+
+    tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+    lessonNotFound: "Leçon introuvable dans cette organisation.",
+    positionAlreadyExists: "Une ressource utilise déjà cette position dans cette leçon.",
+
+    invalidLessonId: "L'identifiant de la leçon est invalide.",
+    titleTooShort: "Le titre doit contenir au moins 3 caractères.",
+    titleTooLong: "Le titre ne doit pas dépasser 255 caractères.",
+    descriptionTooLong: "La description ne doit pas dépasser 5000 caractères.",
+    invalidUrl: "L'URL de la ressource est invalide.",
+    fileNameTooLong: "Le nom du fichier ne doit pas dépasser 255 caractères.",
+    mimeTypeTooLong: "Le type MIME ne doit pas dépasser 255 caractères.",
+    fileSizeNotInteger: "La taille du fichier doit être un nombre entier.",
+    fileSizeMustBePositive: "La taille du fichier doit être supérieure à zéro.",
+    positionNotInteger: "La position doit être un nombre entier.",
+    positionMustBePositive: "La position doit être supérieure à zéro.",
+    invalidId: "L'identifiant de la ressource est invalide.",
+    atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+  },
 
   enrollment: {
     notFound: "Inscription introuvable.",

@@ -27,6 +27,7 @@ export const en: TranslationDictionary = {
     accountNotFound: "No matching account was found.",
     tokenMissing: "Authentication token is missing.",
     tokenInvalid: "Authentication token is invalid or expired.",
+    authenticationRequired: "Authentication is required.",
     accessDenied: "Access denied.",
     passwordRequired: "Password is required.",
     emailRequired: "Email address is required.",
@@ -164,6 +165,31 @@ formations: {
   invalidId: "The lesson identifier is invalid.",
   atLeastOneFieldRequired: "At least one field must be provided.",
 },
+
+  resources: {
+    notFound: "Resource not found.",
+    created: "Resource created successfully.",
+    updated: "Resource updated successfully.",
+    deleted: "Resource deleted successfully.",
+
+    tenantContextRequired: "Organization context is required.",
+    lessonNotFound: "Lesson not found in this organization.",
+    positionAlreadyExists: "A resource already uses this position in this lesson.",
+
+    invalidLessonId: "The lesson identifier is invalid.",
+    titleTooShort: "The title must contain at least 3 characters.",
+    titleTooLong: "The title must not exceed 255 characters.",
+    descriptionTooLong: "The description must not exceed 5000 characters.",
+    invalidUrl: "The resource URL is invalid.",
+    fileNameTooLong: "The file name must not exceed 255 characters.",
+    mimeTypeTooLong: "The MIME type must not exceed 255 characters.",
+    fileSizeNotInteger: "The file size must be an integer.",
+    fileSizeMustBePositive: "The file size must be greater than zero.",
+    positionNotInteger: "The position must be an integer.",
+    positionMustBePositive: "The position must be greater than zero.",
+    invalidId: "The resource identifier is invalid.",
+    atLeastOneFieldRequired: "At least one field must be provided.",
+  },
 
   enrollment: {
     notFound: "Enrollment not found.",

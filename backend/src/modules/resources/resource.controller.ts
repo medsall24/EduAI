@@ -1,3 +1,4 @@
+
 import { Request, Response } from "express";
 import {
   createResource,
@@ -13,19 +14,33 @@ import {
   lessonIdSchema,
 } from "./resource.schema.js";
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  SupportedLocale,
+} from "../i18n/i18n.types.js";
+
+/**
+ * Récupère la langue active de la requête.
+ */
+const getLocale = (res: Response): SupportedLocale => {
+  const locale = res.locals.locale ?? res.locals.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+};
 
 /**
  * Récupère le contexte du tenant depuis l'utilisateur authentifié.
- *
- * Les routes Resource sont protégées par le middleware authenticate.
- * Cette vérification supplémentaire permet également à TypeScript
- * de savoir que req.user existe avant son utilisation.
  */
 const getTenantContext = (req: Request) => {
   if (!req.user) {
     throw new AppError(
       401,
-      "Authentication required",
+      "auth.authenticationRequired",
     );
   }
 
@@ -43,17 +58,10 @@ export const createResourceController = async (
   req: Request,
   res: Response,
 ) => {
-  // Validation du corps de la requête avec Zod.
   const data = createResourceSchema.parse(req.body);
-
-  // Récupération du contexte du tenant connecté.
   const context = getTenantContext(req);
 
-  // Création de la ressource.
-  const resource = await createResource(
-    data,
-    context,
-  );
+  const resource = await createResource(data, context);
 
   return res.status(201).json({
     success: true,
@@ -70,15 +78,12 @@ export const listResourcesController = async (
   req: Request,
   res: Response,
 ) => {
-  // Validation de l'identifiant de la leçon.
   const { lessonId } = lessonIdSchema.parse({
     lessonId: req.params.lessonId,
   });
 
-  // Récupération du contexte du tenant connecté.
   const context = getTenantContext(req);
 
-  // Récupération des ressources de la leçon.
   const resources = await listResourcesByLesson(
     lessonId,
     context,
@@ -99,19 +104,13 @@ export const getResourceController = async (
   req: Request,
   res: Response,
 ) => {
-  // Validation de l'identifiant de la ressource.
   const { id } = resourceIdSchema.parse({
     id: req.params.id,
   });
 
-  // Récupération du contexte du tenant connecté.
   const context = getTenantContext(req);
 
-  // Recherche de la ressource.
-  const resource = await getResourceById(
-    id,
-    context,
-  );
+  const resource = await getResourceById(id, context);
 
   return res.status(200).json({
     success: true,
@@ -128,18 +127,13 @@ export const updateResourceController = async (
   req: Request,
   res: Response,
 ) => {
-  // Validation de l'identifiant de la ressource.
   const { id } = resourceIdSchema.parse({
     id: req.params.id,
   });
 
-  // Validation des données envoyées.
   const data = updateResourceSchema.parse(req.body);
-
-  // Récupération du contexte du tenant connecté.
   const context = getTenantContext(req);
 
-  // Mise à jour de la ressource.
   const resource = await updateResource(
     id,
     data,
@@ -161,22 +155,19 @@ export const deleteResourceController = async (
   req: Request,
   res: Response,
 ) => {
-  // Validation de l'identifiant de la ressource.
   const { id } = resourceIdSchema.parse({
     id: req.params.id,
   });
 
-  // Récupération du contexte du tenant connecté.
   const context = getTenantContext(req);
 
-  // Suppression de la ressource.
-  const result = await deleteResource(
-    id,
-    context,
-  );
+  const result = await deleteResource(id, context);
 
   return res.status(200).json({
     success: true,
-    data: result,
+    data: {
+      ...result,
+      message: translate("resources.deleted", getLocale(res)),
+    },
   });
 };

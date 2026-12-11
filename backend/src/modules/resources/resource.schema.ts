@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 /**
@@ -16,154 +17,127 @@ const resourceTypeSchema = z.enum([
  * Schéma de validation lors de la création d'une ressource.
  */
 export const createResourceSchema = z.object({
-  // Leçon à laquelle la ressource appartient.
-  lessonId: z.string().uuid("Invalid lesson ID"),
+  lessonId: z.string().uuid("resources.invalidLessonId"),
 
-  // Titre de la ressource.
   title: z
     .string()
     .trim()
-    .min(3, "Title must contain at least 3 characters")
-    .max(255, "Title must not exceed 255 characters"),
+    .min(3, "resources.titleTooShort")
+    .max(255, "resources.titleTooLong"),
 
-  // Description facultative de la ressource.
   description: z
     .string()
     .trim()
-    .max(5000, "Description must not exceed 5000 characters")
+    .max(5000, "resources.descriptionTooLong")
     .optional(),
 
-  // Type de ressource : PDF, document, image, vidéo, lien ou autre.
   type: resourceTypeSchema,
 
-  // URL permettant d'accéder à la ressource.
   url: z
     .string()
     .trim()
-    .url("Invalid resource URL"),
+    .url("resources.invalidUrl"),
 
-  // Nom du fichier lorsque la ressource correspond à un fichier.
   fileName: z
     .string()
     .trim()
-    .max(255, "File name must not exceed 255 characters")
+    .max(255, "resources.fileNameTooLong")
     .optional(),
 
-  // Type MIME du fichier, par exemple application/pdf.
   mimeType: z
     .string()
     .trim()
-    .max(255, "MIME type must not exceed 255 characters")
+    .max(255, "resources.mimeTypeTooLong")
     .optional(),
 
-  // Taille du fichier en octets.
   fileSize: z
     .number()
-    .int("File size must be an integer")
-    .positive("File size must be greater than 0")
+    .int("resources.fileSizeNotInteger")
+    .positive("resources.fileSizeMustBePositive")
     .optional(),
 
-  // Position de la ressource dans la leçon.
   position: z
     .number()
-    .int("Position must be an integer")
-    .positive("Position must be greater than 0"),
+    .int("resources.positionNotInteger")
+    .positive("resources.positionMustBePositive"),
 
-  // Indique si l'apprenant peut télécharger la ressource.
   isDownloadable: z.boolean().optional(),
 
-  // Permet d'activer ou désactiver la ressource.
   isActive: z.boolean().optional(),
 });
 
 /**
  * Schéma de validation lors de la modification d'une ressource.
- *
- * Tous les champs sont facultatifs, mais au moins un champ
- * doit être fourni pour effectuer une modification.
  */
 export const updateResourceSchema = z
   .object({
-    // Nouveau titre de la ressource.
     title: z
       .string()
       .trim()
-      .min(3, "Title must contain at least 3 characters")
-      .max(255, "Title must not exceed 255 characters")
+      .min(3, "resources.titleTooShort")
+      .max(255, "resources.titleTooLong")
       .optional(),
 
-    // Nouvelle description. null permet de supprimer la description.
     description: z
       .string()
       .trim()
-      .max(5000, "Description must not exceed 5000 characters")
+      .max(5000, "resources.descriptionTooLong")
       .nullable()
       .optional(),
 
-    // Nouveau type de ressource.
     type: resourceTypeSchema.optional(),
 
-    // Nouvelle URL de la ressource.
     url: z
       .string()
       .trim()
-      .url("Invalid resource URL")
+      .url("resources.invalidUrl")
       .optional(),
 
-    // Nouveau nom de fichier.
     fileName: z
       .string()
       .trim()
-      .max(255, "File name must not exceed 255 characters")
+      .max(255, "resources.fileNameTooLong")
       .nullable()
       .optional(),
 
-    // Nouveau type MIME.
     mimeType: z
       .string()
       .trim()
-      .max(255, "MIME type must not exceed 255 characters")
+      .max(255, "resources.mimeTypeTooLong")
       .nullable()
       .optional(),
 
-    // Nouvelle taille du fichier.
     fileSize: z
       .number()
-      .int("File size must be an integer")
-      .positive("File size must be greater than 0")
+      .int("resources.fileSizeNotInteger")
+      .positive("resources.fileSizeMustBePositive")
       .nullable()
       .optional(),
 
-    // Nouvelle position dans la leçon.
     position: z
       .number()
-      .int("Position must be an integer")
-      .positive("Position must be greater than 0")
+      .int("resources.positionNotInteger")
+      .positive("resources.positionMustBePositive")
       .optional(),
 
-    // Modification de l'autorisation de téléchargement.
     isDownloadable: z.boolean().optional(),
 
-    // Activation ou désactivation de la ressource.
     isActive: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided",
+    message: "resources.atLeastOneFieldRequired",
   });
 
 /**
  * Validation de l'identifiant d'une ressource.
  */
 export const resourceIdSchema = z.object({
-  id: z.string().uuid("Invalid resource ID"),
+  id: z.string().uuid("resources.invalidId"),
 });
 
 /**
  * Validation de l'identifiant d'une leçon.
- *
- * Utilisé notamment pour lister les ressources
- * appartenant à une leçon donnée.
  */
 export const lessonIdSchema = z.object({
-  lessonId: z.string().uuid("Invalid lesson ID"),
+  lessonId: z.string().uuid("resources.invalidLessonId"),
 });

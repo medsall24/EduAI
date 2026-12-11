@@ -1,11 +1,9 @@
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 
 /**
  * Contexte du tenant fourni par le middleware d'authentification.
- *
- * Le tenantId est obligatoire pour les opérations classiques.
- * Le SUPER_ADMIN pourra éventuellement fonctionner avec tenantId = null.
  */
 interface TenantContext {
   tenantId: string | null;
@@ -13,9 +11,6 @@ interface TenantContext {
 
 /**
  * Vérifie que le contexte contient bien un tenant.
- *
- * Les opérations Resource sont volontairement limitées
- * au tenant de l'utilisateur connecté.
  */
 const ensureTenantContext = (
   context: TenantContext,
@@ -24,6 +19,7 @@ const ensureTenantContext = (
     throw new AppError(
       403,
       "Tenant context is required",
+      "resources.tenantContextRequired",
     );
   }
 
@@ -31,10 +27,7 @@ const ensureTenantContext = (
 };
 
 /**
- * Vérifie qu'une leçon appartient bien au tenant courant.
- *
- * Cette vérification est essentielle pour empêcher un utilisateur
- * d'un tenant d'ajouter une ressource à une leçon d'un autre tenant.
+ * Vérifie qu'une leçon appartient au tenant courant.
  */
 const ensureLessonBelongsToTenant = async (
   lessonId: string,
@@ -45,12 +38,16 @@ const ensureLessonBelongsToTenant = async (
       id: lessonId,
       tenantId,
     },
+    select: {
+      id: true,
+    },
   });
 
   if (!lesson) {
     throw new AppError(
       400,
       "Lesson does not belong to the current tenant",
+      "resources.lessonNotFound",
     );
   }
 
@@ -59,9 +56,6 @@ const ensureLessonBelongsToTenant = async (
 
 /**
  * Vérifie qu'une position est disponible dans une leçon.
- *
- * Deux ressources d'une même leçon et d'un même tenant
- * ne peuvent pas avoir la même position.
  */
 const ensurePositionIsAvailable = async (
   tenantId: string,
@@ -69,28 +63,29 @@ const ensurePositionIsAvailable = async (
   position: number,
   excludedResourceId?: string,
 ) => {
-  const existingResource =
-    await prisma.resource.findFirst({
-      where: {
-        tenantId,
-        lessonId,
-        position,
-
-        // Lors d'une modification, on exclut la ressource actuelle.
-        ...(excludedResourceId
-          ? {
-              id: {
-                not: excludedResourceId,
-              },
-            }
-          : {}),
-      },
-    });
+  const existingResource = await prisma.resource.findFirst({
+    where: {
+      tenantId,
+      lessonId,
+      position,
+      ...(excludedResourceId
+        ? {
+            id: {
+              not: excludedResourceId,
+            },
+          }
+        : {}),
+    },
+    select: {
+      id: true,
+    },
+  });
 
   if (existingResource) {
     throw new AppError(
       409,
       "A resource with this position already exists in this lesson",
+      "resources.positionAlreadyExists",
     );
   }
 };
@@ -120,23 +115,19 @@ export const createResource = async (
   },
   context: TenantContext,
 ) => {
-  // Récupération du tenant de l'utilisateur connecté.
   const tenantId = ensureTenantContext(context);
 
-  // Vérification de l'appartenance de la leçon au tenant.
   await ensureLessonBelongsToTenant(
     data.lessonId,
     tenantId,
   );
 
-  // Vérification de l'unicité de la position.
   await ensurePositionIsAvailable(
     tenantId,
     data.lessonId,
     data.position,
   );
 
-  // Création de la ressource avec le tenant courant.
   return prisma.resource.create({
     data: {
       tenantId,
@@ -152,8 +143,6 @@ export const createResource = async (
       isDownloadable: data.isDownloadable,
       isActive: data.isActive,
     },
-
-    // Retourne également les informations de la leçon.
     include: {
       lesson: true,
     },
@@ -167,27 +156,21 @@ export const listResourcesByLesson = async (
   lessonId: string,
   context: TenantContext,
 ) => {
-  // Récupération du tenant courant.
   const tenantId = ensureTenantContext(context);
 
-  // Vérification de la leçon.
   await ensureLessonBelongsToTenant(
     lessonId,
     tenantId,
   );
 
-  // Recherche uniquement dans le tenant courant.
   return prisma.resource.findMany({
     where: {
       tenantId,
       lessonId,
     },
-
-    // Les ressources sont retournées dans leur ordre.
     orderBy: {
       position: "asc",
     },
-
     include: {
       lesson: true,
     },
@@ -201,10 +184,8 @@ export const getResourceById = async (
   id: string,
   context: TenantContext,
 ) => {
-  // Récupération du tenant courant.
   const tenantId = ensureTenantContext(context);
 
-  // Recherche avec l'identifiant ET le tenant.
   const resource = await prisma.resource.findFirst({
     where: {
       id,
@@ -219,6 +200,7 @@ export const getResourceById = async (
     throw new AppError(
       404,
       "Resource not found",
+      "resources.notFound",
     );
   }
 
@@ -250,28 +232,23 @@ export const updateResource = async (
   },
   context: TenantContext,
 ) => {
-  // Récupération du tenant courant.
   const tenantId = ensureTenantContext(context);
 
-  // Vérification de l'existence de la ressource
-  // dans le tenant courant.
-  const existingResource =
-    await prisma.resource.findFirst({
-      where: {
-        id,
-        tenantId,
-      },
-    });
+  const existingResource = await prisma.resource.findFirst({
+    where: {
+      id,
+      tenantId,
+    },
+  });
 
   if (!existingResource) {
     throw new AppError(
       404,
       "Resource not found",
+      "resources.notFound",
     );
   }
 
-  // Si la position est modifiée,
-  // vérifier qu'elle reste disponible.
   if (
     data.position !== undefined &&
     data.position !== existingResource.position
@@ -284,14 +261,12 @@ export const updateResource = async (
     );
   }
 
-  // Mise à jour de la ressource.
   return prisma.resource.update({
     where: {
       id,
+      tenantId,
     },
-
     data,
-
     include: {
       lesson: true,
     },
@@ -305,30 +280,30 @@ export const deleteResource = async (
   id: string,
   context: TenantContext,
 ) => {
-  // Récupération du tenant courant.
   const tenantId = ensureTenantContext(context);
 
-  // Vérification de l'existence de la ressource
-  // dans le tenant courant.
-  const existingResource =
-    await prisma.resource.findFirst({
-      where: {
-        id,
-        tenantId,
-      },
-    });
+  const existingResource = await prisma.resource.findFirst({
+    where: {
+      id,
+      tenantId,
+    },
+    select: {
+      id: true,
+    },
+  });
 
   if (!existingResource) {
     throw new AppError(
       404,
       "Resource not found",
+      "resources.notFound",
     );
   }
 
-  // Suppression définitive de la ressource.
   await prisma.resource.delete({
     where: {
       id,
+      tenantId,
     },
   });
 
