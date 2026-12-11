@@ -1,24 +1,25 @@
+
 import { z } from "zod";
 
 export const createModuleSchema = z.object({
-  formationId: z.string().uuid("Invalid formation ID"),
+  formationId: z.string().uuid("modules.invalidFormationId"),
 
   title: z
     .string()
     .trim()
-    .min(3, "Title must contain at least 3 characters")
-    .max(255, "Title must not exceed 255 characters"),
+    .min(3, "modules.titleTooShort")
+    .max(255, "modules.titleTooLong"),
 
   description: z
     .string()
     .trim()
-    .max(5000, "Description must not exceed 5000 characters")
+    .max(5000, "modules.descriptionTooLong")
     .optional(),
 
   position: z
     .number()
-    .int("Position must be an integer")
-    .positive("Position must be greater than 0"),
+    .int("modules.positionNotInteger")
+    .positive("modules.positionMustBePositive"),
 
   isActive: z
     .boolean()
@@ -30,21 +31,21 @@ export const updateModuleSchema = z
     title: z
       .string()
       .trim()
-      .min(3, "Title must contain at least 3 characters")
-      .max(255, "Title must not exceed 255 characters")
+      .min(3, "modules.titleTooShort")
+      .max(255, "modules.titleTooLong")
       .optional(),
 
     description: z
       .string()
       .trim()
-      .max(5000, "Description must not exceed 5000 characters")
+      .max(5000, "modules.descriptionTooLong")
       .nullable()
       .optional(),
 
     position: z
       .number()
-      .int("Position must be an integer")
-      .positive("Position must be greater than 0")
+      .int("modules.positionNotInteger")
+      .positive("modules.positionMustBePositive")
       .optional(),
 
     isActive: z
@@ -54,16 +55,16 @@ export const updateModuleSchema = z
   .refine(
     (data) => Object.keys(data).length > 0,
     {
-      message: "At least one field must be provided",
+      message: "modules.atLeastOneFieldRequired",
     },
   );
 
 export const moduleIdSchema = z.object({
-  id: z.string().uuid("Invalid module ID"),
+  id: z.string().uuid("modules.invalidId"),
 });
 
 export const formationIdSchema = z.object({
-  formationId: z.string().uuid("Invalid formation ID"),
+  formationId: z.string().uuid("modules.invalidFormationId"),
 });
 
 export type CreateModuleInput = z.infer<
@@ -73,4 +74,3 @@ export type CreateModuleInput = z.infer<
 export type UpdateModuleInput = z.infer<
   typeof updateModuleSchema
 >;
-

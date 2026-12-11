@@ -1,3 +1,4 @@
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import type {
@@ -12,6 +13,7 @@ const ensureTenantContext = (
     throw new AppError(
       403,
       "Tenant context is required",
+      "modules.tenantContextRequired",
     );
   }
 
@@ -22,21 +24,21 @@ const ensureFormation = async (
   tenantId: string,
   formationId: string,
 ): Promise<void> => {
-  const formation =
-    await prisma.formation.findFirst({
-      where: {
-        id: formationId,
-        tenantId,
-      },
-      select: {
-        id: true,
-      },
-    });
+  const formation = await prisma.formation.findFirst({
+    where: {
+      id: formationId,
+      tenantId,
+    },
+    select: {
+      id: true,
+    },
+  });
 
   if (!formation) {
     throw new AppError(
       400,
-      "Formation not found in this tenant",
+      "Formation not found in this organization",
+      "modules.formationNotFound",
     );
   }
 };
@@ -47,29 +49,29 @@ const ensureUniquePosition = async (
   position: number,
   excludeModuleId?: string,
 ): Promise<void> => {
-  const existingModule =
-    await prisma.module.findFirst({
-      where: {
-        tenantId,
-        formationId,
-        position,
-        ...(excludeModuleId
-          ? {
-              id: {
-                not: excludeModuleId,
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-      },
-    });
+  const existingModule = await prisma.module.findFirst({
+    where: {
+      tenantId,
+      formationId,
+      position,
+      ...(excludeModuleId
+        ? {
+            id: {
+              not: excludeModuleId,
+            },
+          }
+        : {}),
+    },
+    select: {
+      id: true,
+    },
+  });
 
   if (existingModule) {
     throw new AppError(
       409,
       "A module with this position already exists in this formation",
+      "modules.positionAlreadyExists",
     );
   }
 };
@@ -78,8 +80,7 @@ export const createModule = async (
   tenantId: string | null,
   input: CreateModuleInput,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
   await ensureFormation(
     currentTenantId,
@@ -117,8 +118,7 @@ export const listModules = async (
   tenantId: string | null,
   formationId: string,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
   await ensureFormation(
     currentTenantId,
@@ -140,35 +140,34 @@ export const getModuleById = async (
   tenantId: string | null,
   moduleId: string,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
-  const module =
-    await prisma.module.findFirst({
-      where: {
-        id: moduleId,
-        tenantId: currentTenantId,
-      },
-      include: {
-        formation: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        lessons: {
-          orderBy: {
-            position: "asc",
-          },
+  const module = await prisma.module.findFirst({
+    where: {
+      id: moduleId,
+      tenantId: currentTenantId,
+    },
+    include: {
+      formation: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
         },
       },
-    });
+      lessons: {
+        orderBy: {
+          position: "asc",
+        },
+      },
+    },
+  });
 
   if (!module) {
     throw new AppError(
       404,
       "Module not found",
+      "modules.notFound",
     );
   }
 
@@ -180,25 +179,26 @@ export const updateModule = async (
   moduleId: string,
   input: UpdateModuleInput,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
-  const existingModule =
-    await prisma.module.findFirst({
-      where: {
-        id: moduleId,
+  const existingModule = await prisma.module.findUnique({
+    where: {
+      tenantId_id: {
         tenantId: currentTenantId,
+        id: moduleId,
       },
-      select: {
-        id: true,
-        formationId: true,
-      },
-    });
+    },
+    select: {
+      id: true,
+      formationId: true,
+    },
+  });
 
   if (!existingModule) {
     throw new AppError(
       404,
       "Module not found",
+      "modules.notFound",
     );
   }
 
@@ -213,7 +213,10 @@ export const updateModule = async (
 
   return prisma.module.update({
     where: {
-      id: moduleId,
+      tenantId_id: {
+        tenantId: currentTenantId,
+        id: moduleId,
+      },
     },
     data: {
       ...(input.title !== undefined
@@ -245,30 +248,34 @@ export const deleteModule = async (
   tenantId: string | null,
   moduleId: string,
 ) => {
-  const currentTenantId =
-    ensureTenantContext(tenantId);
+  const currentTenantId = ensureTenantContext(tenantId);
 
-  const module =
-    await prisma.module.findFirst({
-      where: {
-        id: moduleId,
+  const module = await prisma.module.findUnique({
+    where: {
+      tenantId_id: {
         tenantId: currentTenantId,
+        id: moduleId,
       },
-      select: {
-        id: true,
-      },
-    });
+    },
+    select: {
+      id: true,
+    },
+  });
 
   if (!module) {
     throw new AppError(
       404,
       "Module not found",
+      "modules.notFound",
     );
   }
 
   await prisma.module.delete({
     where: {
-      id: module.id,
+      tenantId_id: {
+        tenantId: currentTenantId,
+        id: moduleId,
+      },
     },
   });
 };

@@ -123,13 +123,25 @@ formations: {
 },
 
 
-  modules: {
-    notFound: "Module not found.",
-    created: "Module created successfully.",
-    updated: "Module updated successfully.",
-    deleted: "Module deleted successfully.",
-  },
+ modules: {
+  notFound: "Module not found.",
+  created: "Module created successfully.",
+  updated: "Module updated successfully.",
+  deleted: "Module deleted successfully.",
 
+  tenantContextRequired: "Organization context is required.",
+  formationNotFound: "Formation not found in this organization.",
+  positionAlreadyExists: "A module already uses this position in this formation.",
+
+  invalidFormationId: "The formation identifier is invalid.",
+  titleTooShort: "The title must contain at least 3 characters.",
+  titleTooLong: "The title must not exceed 255 characters.",
+  descriptionTooLong: "The description must not exceed 5000 characters.",
+  positionNotInteger: "The position must be an integer.",
+  positionMustBePositive: "The position must be greater than zero.",
+  invalidId: "The module identifier is invalid.",
+  atLeastOneFieldRequired: "At least one field must be provided.",
+},
   lessons: {
     notFound: "Lesson not found.",
     created: "Lesson created successfully.",

@@ -122,13 +122,25 @@ export const fr: TranslationDictionary = {
   atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
 },
 
-  modules: {
-    notFound: "Module introuvable.",
-    created: "Module créé avec succès.",
-    updated: "Module modifié avec succès.",
-    deleted: "Module supprimé avec succès.",
-  },
+ modules: {
+  notFound: "Module introuvable.",
+  created: "Module créé avec succès.",
+  updated: "Module modifié avec succès.",
+  deleted: "Module supprimé avec succès.",
 
+  tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+  formationNotFound: "Formation introuvable dans cette organisation.",
+  positionAlreadyExists: "Un module utilise déjà cette position dans cette formation.",
+
+  invalidFormationId: "L'identifiant de la formation est invalide.",
+  titleTooShort: "Le titre doit contenir au moins 3 caractères.",
+  titleTooLong: "Le titre ne doit pas dépasser 255 caractères.",
+  descriptionTooLong: "La description ne doit pas dépasser 5000 caractères.",
+  positionNotInteger: "La position doit être un nombre entier.",
+  positionMustBePositive: "La position doit être supérieure à zéro.",
+  invalidId: "L'identifiant du module est invalide.",
+  atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+},
   lessons: {
     notFound: "Leçon introuvable.",
     created: "Leçon créée avec succès.",

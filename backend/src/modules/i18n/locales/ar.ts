@@ -121,13 +121,25 @@ formations: {
   atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
 },
 
+modules: {
+  notFound: "الوحدة غير موجودة.",
+  created: "تم إنشاء الوحدة بنجاح.",
+  updated: "تم تحديث الوحدة بنجاح.",
+  deleted: "تم حذف الوحدة بنجاح.",
 
-  modules: {
-    notFound: "الوحدة غير موجودة.",
-    created: "تم إنشاء الوحدة بنجاح.",
-    updated: "تم تحديث الوحدة بنجاح.",
-    deleted: "تم حذف الوحدة بنجاح.",
-  },
+  tenantContextRequired: "سياق المؤسسة مطلوب.",
+  formationNotFound: "الدورة التدريبية غير موجودة في هذه المؤسسة.",
+  positionAlreadyExists: "توجد وحدة أخرى تستخدم هذا الترتيب بالفعل في هذه الدورة التدريبية.",
+
+  invalidFormationId: "معرّف الدورة التدريبية غير صالح.",
+  titleTooShort: "يجب ألا يقل عنوان الوحدة عن 3 أحرف.",
+  titleTooLong: "يجب ألا يتجاوز عنوان الوحدة 255 حرفاً.",
+  descriptionTooLong: "يجب ألا يتجاوز وصف الوحدة 5000 حرف.",
+  positionNotInteger: "يجب أن يكون الترتيب عدداً صحيحاً.",
+  positionMustBePositive: "يجب أن يكون الترتيب أكبر من صفر.",
+  invalidId: "معرّف الوحدة غير صالح.",
+  atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
+},
 
   lessons: {
     notFound: "الدرس غير موجود.",

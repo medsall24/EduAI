@@ -1,3 +1,4 @@
+
 import type {
   NextFunction,
   Request,
@@ -5,11 +6,18 @@ import type {
 } from "express";
 
 import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
+import { translate } from "../i18n/i18n.service.js";
+
+import {
   createModuleSchema,
   formationIdSchema,
   moduleIdSchema,
   updateModuleSchema,
 } from "./module.schema.js";
+
 import {
   createModule,
   deleteModule,
@@ -18,21 +26,26 @@ import {
   updateModule,
 } from "./module.service.js";
 
+const getLocale = (res: Response): SupportedLocale => {
+  const locale = res.locals.locale ?? res.locals.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+};
+
 export const createModuleController = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const parsed =
-      createModuleSchema.safeParse(req.body);
+    const parsed = createModuleSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid module data",
-        errors: parsed.error.flatten(),
-      });
+      next(parsed.error);
       return;
     }
 
@@ -56,14 +69,10 @@ export const listModulesController = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const parsed =
-      formationIdSchema.safeParse(req.params);
+    const parsed = formationIdSchema.safeParse(req.params);
 
     if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid formation ID",
-      });
+      next(parsed.error);
       return;
     }
 
@@ -87,14 +96,10 @@ export const getModuleController = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const parsed =
-      moduleIdSchema.safeParse(req.params);
+    const parsed = moduleIdSchema.safeParse(req.params);
 
     if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid module ID",
-      });
+      next(parsed.error);
       return;
     }
 
@@ -118,26 +123,17 @@ export const updateModuleController = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const params =
-      moduleIdSchema.safeParse(req.params);
+    const params = moduleIdSchema.safeParse(req.params);
 
     if (!params.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid module ID",
-      });
+      next(params.error);
       return;
     }
 
-    const body =
-      updateModuleSchema.safeParse(req.body);
+    const body = updateModuleSchema.safeParse(req.body);
 
     if (!body.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid module data",
-        errors: body.error.flatten(),
-      });
+      next(body.error);
       return;
     }
 
@@ -162,14 +158,10 @@ export const deleteModuleController = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const parsed =
-      moduleIdSchema.safeParse(req.params);
+    const parsed = moduleIdSchema.safeParse(req.params);
 
     if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: "Invalid module ID",
-      });
+      next(parsed.error);
       return;
     }
 
@@ -180,7 +172,7 @@ export const deleteModuleController = async (
 
     res.status(200).json({
       success: true,
-      message: "Module deleted successfully",
+      message: translate("modules.deleted", getLocale(res)),
     });
   } catch (error) {
     next(error);
