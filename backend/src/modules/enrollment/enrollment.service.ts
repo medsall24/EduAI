@@ -1,6 +1,9 @@
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { translate } from "../i18n/i18n.service.js";
+import type { SupportedLocale } from "../i18n/i18n.types.js";
 import type {
   CreateEnrollmentInput,
   UpdateEnrollmentInput,
@@ -9,14 +12,13 @@ import type {
 export class EnrollmentService {
   /**
    * Récupère le rôle applicatif de l'utilisateur authentifié.
-   *
-   * La vérification du tenant est volontairement effectuée
-   * dans la même requête afin d'empêcher l'utilisation
+   * La vérification du tenant empêche l'utilisation
    * d'un rôle provenant d'un autre tenant.
    */
   private async getRoleName(
     tenantId: string,
     roleId: string,
+    locale: SupportedLocale,
   ): Promise<string> {
     const role = await prisma.role.findFirst({
       where: {
@@ -31,7 +33,7 @@ export class EnrollmentService {
     if (!role) {
       throw new AppError(
         403,
-        "User role is invalid for this tenant",
+        translate("enrollment.invalidRole", locale),
       );
     }
 
@@ -41,7 +43,7 @@ export class EnrollmentService {
   /**
    * Crée une inscription dans le tenant courant.
    *
-   * Règle de sécurité :
+   * Règles :
    * - TENANT_ADMIN peut inscrire un utilisateur du tenant ;
    * - APPRENANT peut uniquement s'inscrire lui-même.
    */
@@ -50,20 +52,21 @@ export class EnrollmentService {
     actorUserId: string,
     actorRoleId: string,
     input: CreateEnrollmentInput,
+    locale: SupportedLocale,
   ) {
     const roleName = await this.getRoleName(
       tenantId,
       actorRoleId,
+      locale,
     );
 
-    // Un apprenant ne peut jamais inscrire un autre utilisateur.
     if (
       roleName === "APPRENANT" &&
       input.userId !== actorUserId
     ) {
       throw new AppError(
         403,
-        "An APPRENANT can only enroll themselves",
+        translate("enrollment.learnerCannotEnrollOthers", locale),
       );
     }
 
@@ -77,15 +80,14 @@ export class EnrollmentService {
     if (!user) {
       throw new AppError(
         404,
-        "User not found in this tenant",
+        translate("enrollment.userNotFound", locale),
       );
     }
 
-    // Le SUPER_ADMIN ne doit pas être inscrit comme apprenant.
     if (user.systemRole === "SUPER_ADMIN") {
       throw new AppError(
         400,
-        "SUPER_ADMIN cannot be enrolled as a learner",
+        translate("enrollment.superAdminCannotEnroll", locale),
       );
     }
 
@@ -99,65 +101,63 @@ export class EnrollmentService {
     if (!formation) {
       throw new AppError(
         404,
-        "Formation not found in this tenant",
+        translate("enrollment.formationNotFound", locale),
       );
     }
 
-    const existingEnrollment =
-      await prisma.enrollment.findFirst({
-        where: {
-          tenantId,
-          userId: input.userId,
-          formationId: input.formationId,
-        },
-      });
+    const existingEnrollment = await prisma.enrollment.findFirst({
+      where: {
+        tenantId,
+        userId: input.userId,
+        formationId: input.formationId,
+      },
+    });
 
     if (existingEnrollment) {
       throw new AppError(
         409,
-        "User is already enrolled in this formation",
+        translate("enrollment.alreadyEnrolled", locale),
       );
     }
 
     return prisma.$transaction(async (tx) => {
-  const enrollment = await tx.enrollment.create({
-    data: {
-      tenantId,
-      userId: input.userId,
-      formationId: input.formationId,
-      status: "ACTIVE",
-    },
-  });
+      const enrollment = await tx.enrollment.create({
+        data: {
+          tenantId,
+          userId: input.userId,
+          formationId: input.formationId,
+          status: "ACTIVE",
+        },
+      });
 
-  await enqueueLearningPathEvent(tx, {
-    tenantId,
-    eventType: "ENROLLMENT_ACTIVATED",
-    aggregateId: enrollment.id,
-    payload: {
-      userId: enrollment.userId,
-      formationId: enrollment.formationId,
-    },
-  });
+      await enqueueLearningPathEvent(tx, {
+        tenantId,
+        eventType: "ENROLLMENT_ACTIVATED",
+        aggregateId: enrollment.id,
+        payload: {
+          userId: enrollment.userId,
+          formationId: enrollment.formationId,
+        },
+      });
 
-  return enrollment;
-});
+      return enrollment;
+    });
   }
 
   /**
    * Retourne les inscriptions visibles par l'utilisateur.
-   *
    * Un APPRENANT ne peut consulter que ses propres inscriptions.
-   * Les autres utilisateurs autorisés peuvent consulter
-   * les inscriptions du tenant courant.
    */
   async listEnrollments(
     tenantId: string,
     actorUserId: string,
     actorRoleId: string,
+    locale: SupportedLocale,
   ) {
     const roleName = await this.getRoleName(
       tenantId,
       actorRoleId,
+      locale,
     );
 
     const where =
@@ -178,9 +178,8 @@ export class EnrollmentService {
     });
   }
 
-    /**
+  /**
    * Retourne une inscription appartenant au tenant courant.
-   *
    * Un APPRENANT ne peut consulter que ses propres inscriptions.
    */
   async getEnrollmentById(
@@ -188,29 +187,30 @@ export class EnrollmentService {
     actorUserId: string,
     actorRoleId: string,
     id: string,
+    locale: SupportedLocale,
   ) {
     const roleName = await this.getRoleName(
       tenantId,
       actorRoleId,
+      locale,
     );
 
-    const enrollment =
-      await prisma.enrollment.findFirst({
-        where: {
-          id,
-          tenantId,
-          ...(roleName === "APPRENANT"
-            ? {
-                userId: actorUserId,
-              }
-            : {}),
-        },
-      });
+    const enrollment = await prisma.enrollment.findFirst({
+      where: {
+        id,
+        tenantId,
+        ...(roleName === "APPRENANT"
+          ? {
+              userId: actorUserId,
+            }
+          : {}),
+      },
+    });
 
     if (!enrollment) {
       throw new AppError(
         404,
-        "Enrollment not found",
+        translate("enrollment.notFound", locale),
       );
     }
 
@@ -224,62 +224,59 @@ export class EnrollmentService {
     tenantId: string,
     id: string,
     input: UpdateEnrollmentInput,
+    locale: SupportedLocale,
   ) {
-    const existingEnrollment =
-      await prisma.enrollment.findFirst({
-        where: {
-          id,
-          tenantId,
-        },
-      });
+    const existingEnrollment = await prisma.enrollment.findFirst({
+      where: {
+        id,
+        tenantId,
+      },
+    });
 
     if (!existingEnrollment) {
       throw new AppError(
         404,
-        "Enrollment not found",
+        translate("enrollment.notFound", locale),
       );
     }
 
-    // Une date de fin est créée uniquement lorsque
-    // l'inscription passe à l'état COMPLETED.
     const completedAt =
       input.status === "COMPLETED"
-        ? existingEnrollment.completedAt ??
-          new Date()
+        ? existingEnrollment.completedAt ?? new Date()
         : null;
 
     return prisma.$transaction(async (tx) => {
-  const enrollment = await tx.enrollment.update({
-    where: {
-      id,
-    },
-    data: {
-      status: input.status,
-      completedAt,
-    },
-  });
+      const enrollment = await tx.enrollment.update({
+        where: {
+          id,
+        },
+        data: {
+          status: input.status,
+          completedAt,
+        },
+      });
 
-  if (existingEnrollment.status !== input.status) {
-    const eventType =
-      input.status === "ACTIVE"
-        ? "ENROLLMENT_ACTIVATED"
-        : input.status === "CANCELLED"
-          ? "ENROLLMENT_CANCELLED"
-          : "ENROLLMENT_COMPLETED";
+      if (existingEnrollment.status !== input.status) {
+        const eventType =
+          input.status === "ACTIVE"
+            ? "ENROLLMENT_ACTIVATED"
+            : input.status === "CANCELLED"
+              ? "ENROLLMENT_CANCELLED"
+              : "ENROLLMENT_COMPLETED";
 
-    await enqueueLearningPathEvent(tx, {
-      tenantId,
-      eventType,
-      aggregateId: enrollment.id,
-      payload: {
-        userId: enrollment.userId,
-        formationId: enrollment.formationId,
-      },
+        await enqueueLearningPathEvent(tx, {
+          tenantId,
+          eventType,
+          aggregateId: enrollment.id,
+          payload: {
+            userId: enrollment.userId,
+            formationId: enrollment.formationId,
+          },
+        });
+      }
+
+      return enrollment;
     });
-  }
-
-  return enrollment;
-});
   }
 
   /**
@@ -288,38 +285,38 @@ export class EnrollmentService {
   async deleteEnrollment(
     tenantId: string,
     id: string,
+    locale: SupportedLocale,
   ): Promise<void> {
-    const existingEnrollment =
-      await prisma.enrollment.findFirst({
-        where: {
-          id,
-          tenantId,
-        },
-      });
+    const existingEnrollment = await prisma.enrollment.findFirst({
+      where: {
+        id,
+        tenantId,
+      },
+    });
 
     if (!existingEnrollment) {
       throw new AppError(
         404,
-        "Enrollment not found",
+        translate("enrollment.notFound", locale),
       );
     }
 
     await prisma.$transaction(async (tx) => {
-  await tx.enrollment.delete({
-    where: {
-      id,
-    },
-  });
+      await tx.enrollment.delete({
+        where: {
+          id,
+        },
+      });
 
-  await enqueueLearningPathEvent(tx, {
-    tenantId,
-    eventType: "ENROLLMENT_DELETED",
-    aggregateId: existingEnrollment.id,
-    payload: {
-      userId: existingEnrollment.userId,
-      formationId: existingEnrollment.formationId,
-    },
-  });
-});
+      await enqueueLearningPathEvent(tx, {
+        tenantId,
+        eventType: "ENROLLMENT_DELETED",
+        aggregateId: existingEnrollment.id,
+        payload: {
+          userId: existingEnrollment.userId,
+          formationId: existingEnrollment.formationId,
+        },
+      });
+    });
   }
 }

@@ -1,3 +1,4 @@
+
 import type {
   NextFunction,
   Request,
@@ -5,6 +6,12 @@ import type {
 } from "express";
 
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
+
 import {
   createEnrollmentSchema,
   enrollmentIdSchema,
@@ -12,15 +19,24 @@ import {
 } from "./enrollment.schema.js";
 import { EnrollmentService } from "./enrollment.service.js";
 
+/**
+ * Récupère la langue active de la requête.
+ */
+const getLocale = (res: Response): SupportedLocale => {
+  const locale = res.locals.locale ?? res.locals.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+};
+
 export class EnrollmentController {
-  private readonly enrollmentService =
-    new EnrollmentService();
+  private readonly enrollmentService = new EnrollmentService();
 
   /**
    * Crée une inscription.
-   *
-   * Le service vérifie notamment qu'un APPRENANT
-   * ne peut inscrire que son propre compte.
    */
   async create(
     req: Request,
@@ -28,6 +44,7 @@ export class EnrollmentController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = getLocale(res);
       const tenantId = req.user?.tenantId;
       const userId = req.user?.userId;
       const roleId = req.user?.roleId;
@@ -35,31 +52,30 @@ export class EnrollmentController {
       if (!tenantId || !userId || !roleId) {
         throw new AppError(
           403,
-          "Tenant and user context are required",
+          translate("enrollment.tenantAndUserContextRequired", locale),
         );
       }
 
-      const parsed =
-        createEnrollmentSchema.safeParse(req.body);
+      const parsed = createEnrollmentSchema.safeParse(req.body);
 
       if (!parsed.success) {
         throw new AppError(
           400,
-          "Invalid enrollment data",
+          translate("enrollment.invalidData", locale),
         );
       }
 
-      const enrollment =
-        await this.enrollmentService.createEnrollment(
-          tenantId,
-          userId,
-          roleId,
-          parsed.data,
-        );
+      const enrollment = await this.enrollmentService.createEnrollment(
+        tenantId,
+        userId,
+        roleId,
+        parsed.data,
+        locale,
+      );
 
       res.status(201).json({
         success: true,
-        message: "Enrollment created successfully",
+        message: translate("enrollment.created", locale),
         data: enrollment,
       });
     } catch (error) {
@@ -69,8 +85,6 @@ export class EnrollmentController {
 
   /**
    * Liste les inscriptions visibles par l'utilisateur.
-   *
-   * Un APPRENANT ne reçoit que ses propres inscriptions.
    */
   async list(
     req: Request,
@@ -78,6 +92,7 @@ export class EnrollmentController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = getLocale(res);
       const tenantId = req.user?.tenantId;
       const userId = req.user?.userId;
       const roleId = req.user?.roleId;
@@ -85,16 +100,16 @@ export class EnrollmentController {
       if (!tenantId || !userId || !roleId) {
         throw new AppError(
           403,
-          "Tenant and user context are required",
+          translate("enrollment.tenantAndUserContextRequired", locale),
         );
       }
 
-      const enrollments =
-        await this.enrollmentService.listEnrollments(
-          tenantId,
-          userId,
-          roleId,
-        );
+      const enrollments = await this.enrollmentService.listEnrollments(
+        tenantId,
+        userId,
+        roleId,
+        locale,
+      );
 
       res.status(200).json({
         success: true,
@@ -105,11 +120,8 @@ export class EnrollmentController {
     }
   }
 
-    /**
+  /**
    * Consulte une inscription.
-   *
-   * Le service applique également la règle métier :
-   * un APPRENANT ne peut consulter que ses propres inscriptions.
    */
   async getById(
     req: Request,
@@ -117,6 +129,7 @@ export class EnrollmentController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = getLocale(res);
       const tenantId = req.user?.tenantId;
       const userId = req.user?.userId;
       const roleId = req.user?.roleId;
@@ -124,27 +137,26 @@ export class EnrollmentController {
       if (!tenantId || !userId || !roleId) {
         throw new AppError(
           403,
-          "Tenant and user context are required",
+          translate("enrollment.tenantAndUserContextRequired", locale),
         );
       }
 
-      const parsed =
-        enrollmentIdSchema.safeParse(req.params);
+      const parsed = enrollmentIdSchema.safeParse(req.params);
 
       if (!parsed.success) {
         throw new AppError(
           400,
-          "Invalid enrollment ID",
+          translate("enrollment.invalidId", locale),
         );
       }
 
-      const enrollment =
-        await this.enrollmentService.getEnrollmentById(
-          tenantId,
-          userId,
-          roleId,
-          parsed.data.id,
-        );
+      const enrollment = await this.enrollmentService.getEnrollmentById(
+        tenantId,
+        userId,
+        roleId,
+        parsed.data.id,
+        locale,
+      );
 
       res.status(200).json({
         success: true,
@@ -164,45 +176,44 @@ export class EnrollmentController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
         throw new AppError(
           403,
-          "Tenant context is required",
+          translate("enrollment.tenantContextRequired", locale),
         );
       }
 
-      const idParsed =
-        enrollmentIdSchema.safeParse(req.params);
+      const idParsed = enrollmentIdSchema.safeParse(req.params);
 
       if (!idParsed.success) {
         throw new AppError(
           400,
-          "Invalid enrollment ID",
+          translate("enrollment.invalidId", locale),
         );
       }
 
-      const bodyParsed =
-        updateEnrollmentSchema.safeParse(req.body);
+      const bodyParsed = updateEnrollmentSchema.safeParse(req.body);
 
       if (!bodyParsed.success) {
         throw new AppError(
           400,
-          "Invalid enrollment data",
+          translate("enrollment.invalidData", locale),
         );
       }
 
-      const enrollment =
-        await this.enrollmentService.updateEnrollment(
-          tenantId,
-          idParsed.data.id,
-          bodyParsed.data,
-        );
+      const enrollment = await this.enrollmentService.updateEnrollment(
+        tenantId,
+        idParsed.data.id,
+        bodyParsed.data,
+        locale,
+      );
 
       res.status(200).json({
         success: true,
-        message: "Enrollment updated successfully",
+        message: translate("enrollment.updated", locale),
         data: enrollment,
       });
     } catch (error) {
@@ -219,34 +230,35 @@ export class EnrollmentController {
     next: NextFunction,
   ): Promise<void> {
     try {
+      const locale = getLocale(res);
       const tenantId = req.user?.tenantId;
 
       if (!tenantId) {
         throw new AppError(
           403,
-          "Tenant context is required",
+          translate("enrollment.tenantContextRequired", locale),
         );
       }
 
-      const parsed =
-        enrollmentIdSchema.safeParse(req.params);
+      const parsed = enrollmentIdSchema.safeParse(req.params);
 
       if (!parsed.success) {
         throw new AppError(
           400,
-          "Invalid enrollment ID",
+          translate("enrollment.invalidId", locale),
         );
       }
 
       await this.enrollmentService.deleteEnrollment(
         tenantId,
         parsed.data.id,
+        locale,
       );
 
       res.status(200).json({
         success: true,
         data: {
-          message: "Enrollment deleted successfully",
+          message: translate("enrollment.deleted", locale),
         },
       });
     } catch (error) {

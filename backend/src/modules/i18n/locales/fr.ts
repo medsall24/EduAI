@@ -191,12 +191,26 @@ export const fr: TranslationDictionary = {
     atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
   },
 
-  enrollment: {
-    notFound: "Inscription introuvable.",
-    created: "Inscription effectuée avec succès.",
-    alreadyEnrolled: "Vous êtes déjà inscrit à cette formation.",
-    cancelled: "Inscription annulée avec succès.",
-  },
+ enrollment: {
+  invalidUserId: "L'identifiant de l'utilisateur est invalide.",
+  invalidFormationId: "L'identifiant de la formation est invalide.",
+  invalidId: "L'identifiant de l'inscription est invalide.",
+  invalidStatus: "Le statut de l'inscription est invalide.",
+  invalidRole: "Le rôle de l'utilisateur est invalide pour cette organisation.",
+  learnerCannotEnrollOthers: "Un apprenant ne peut inscrire que son propre compte.",
+  userNotFound: "Utilisateur introuvable.",
+  superAdminCannotEnroll: "Un super administrateur ne peut pas être inscrit à une formation.",
+  formationNotFound: "Formation introuvable.",
+  alreadyEnrolled: "Vous êtes déjà inscrit à cette formation.",
+  notFound: "Inscription introuvable.",
+  tenantAndUserContextRequired: "Le contexte de l'organisation et de l'utilisateur est requis.",
+  tenantContextRequired: "Le contexte de l'organisation est requis.",
+  invalidData: "Les données fournies sont invalides.",
+  created: "Inscription effectuée avec succès.",
+  updated: "Inscription mise à jour avec succès.",
+  deleted: "Inscription supprimée avec succès.",
+  cancelled: "Inscription annulée avec succès.",
+},
 
   progress: {
     updated: "Progression mise à jour avec succès.",
