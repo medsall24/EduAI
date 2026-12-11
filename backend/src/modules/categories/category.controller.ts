@@ -1,11 +1,19 @@
+
 import type { Request, Response } from "express";
 
 import { AppError } from "../../errors/app-error.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
+import { translate } from "../i18n/i18n.service.js";
+
 import {
   categoryIdSchema,
   createCategorySchema,
   updateCategorySchema,
 } from "./category.schema.js";
+
 import {
   createCategory,
   deleteCategory,
@@ -14,21 +22,29 @@ import {
   updateCategory,
 } from "./category.service.js";
 
-// Contrôleur de création d'une catégorie.
+// Récupération sécurisée de la langue résolue par le middleware i18n.
+const getLocale = (res: Response): SupportedLocale => {
+  const locale =
+    res.locals.locale ?? res.locals.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+};
+
+// Création d'une catégorie.
 export const createCategoryController = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const parsed = createCategorySchema.safeParse(
-    req.body,
-  );
+  const locale = getLocale(res);
 
-  // Vérification des données reçues avant l'appel au service.
+  const parsed = createCategorySchema.safeParse(req.body);
+
   if (!parsed.success) {
-    throw new AppError(
-      400,
-      "Invalid category data",
-    );
+    throw new AppError(400, "categories.invalidData");
   }
 
   const category = await createCategory(
@@ -38,12 +54,12 @@ export const createCategoryController = async (
 
   res.status(201).json({
     success: true,
-    message: "Category created successfully",
+    message: translate("categories.created", locale),
     data: category,
   });
 };
 
-// Contrôleur de récupération de toutes les catégories du tenant.
+// Récupération de toutes les catégories du tenant.
 export const listCategoriesController = async (
   req: Request,
   res: Response,
@@ -58,21 +74,15 @@ export const listCategoriesController = async (
   });
 };
 
-// Contrôleur de récupération d'une catégorie par son identifiant.
+// Récupération d'une catégorie par son identifiant.
 export const getCategoryController = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const parsed = categoryIdSchema.safeParse(
-    req.params,
-  );
+  const parsed = categoryIdSchema.safeParse(req.params);
 
-  // Validation de l'identifiant avant son utilisation.
   if (!parsed.success) {
-    throw new AppError(
-      400,
-      "Invalid category ID",
-    );
+    throw new AppError(400, "categories.invalidId");
   }
 
   const category = await getCategoryById(
@@ -86,32 +96,23 @@ export const getCategoryController = async (
   });
 };
 
-// Contrôleur de modification d'une catégorie.
+// Modification d'une catégorie.
 export const updateCategoryController = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  // Validation de l'identifiant de la catégorie.
-  const idParsed = categoryIdSchema.safeParse(
-    req.params,
-  );
+  const locale = getLocale(res);
+
+  const idParsed = categoryIdSchema.safeParse(req.params);
 
   if (!idParsed.success) {
-    throw new AppError(
-      400,
-      "Invalid category ID",
-    );
+    throw new AppError(400, "categories.invalidId");
   }
 
-  // Validation des données de modification.
-  const bodyParsed =
-    updateCategorySchema.safeParse(req.body);
+  const bodyParsed = updateCategorySchema.safeParse(req.body);
 
   if (!bodyParsed.success) {
-    throw new AppError(
-      400,
-      "Invalid category data",
-    );
+    throw new AppError(400, "categories.invalidData");
   }
 
   const category = await updateCategory(
@@ -122,26 +123,22 @@ export const updateCategoryController = async (
 
   res.status(200).json({
     success: true,
-    message: "Category updated successfully",
+    message: translate("categories.updated", locale),
     data: category,
   });
 };
 
-// Contrôleur de suppression d'une catégorie.
+// Suppression d'une catégorie.
 export const deleteCategoryController = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const parsed = categoryIdSchema.safeParse(
-    req.params,
-  );
+  const locale = getLocale(res);
 
-  // Validation de l'identifiant avant la suppression.
+  const parsed = categoryIdSchema.safeParse(req.params);
+
   if (!parsed.success) {
-    throw new AppError(
-      400,
-      "Invalid category ID",
-    );
+    throw new AppError(400, "categories.invalidId");
   }
 
   await deleteCategory(
@@ -151,6 +148,6 @@ export const deleteCategoryController = async (
 
   res.status(200).json({
     success: true,
-    message: "Category deleted successfully",
+    message: translate("categories.deleted", locale),
   });
 };

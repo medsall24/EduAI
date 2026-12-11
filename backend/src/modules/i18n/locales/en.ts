@@ -65,6 +65,26 @@ export const en: TranslationDictionary = {
   statusUpdated: "The user's status has been updated successfully."
   },
 
+  categories: {
+  nameTooShort: "The name must contain at least 2 characters.",
+  nameTooLong: "The name must not exceed 255 characters.",
+  slugTooShort: "The slug must contain at least 2 characters.",
+  slugTooLong: "The slug must not exceed 255 characters.",
+  slugInvalid: "The slug must contain only lowercase letters, numbers and hyphens.",
+  descriptionTooLong: "The description must not exceed 5000 characters.",
+  atLeastOneFieldRequired: "At least one field must be provided.",
+  invalidId: "The category identifier is invalid.",
+  tenantContextRequired: "Organization context is required.",
+  nameAlreadyExists: "A category with this name already exists in this organization.",
+  slugAlreadyExists: "A category with this slug already exists in this organization.",
+  notFound: "Category not found.",
+  deletionBlockedByFormations: "This category cannot be deleted because it is used by formations.",
+  invalidData: "The category data is invalid.",
+  created: "Category created successfully.",
+  updated: "Category updated successfully.",
+  deleted: "Category deleted successfully.",
+},
+
   tenants: {
     notFound: "Organization not found.",
     accessDenied: "You do not have access to this organization.",

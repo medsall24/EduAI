@@ -1,3 +1,4 @@
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import type {
@@ -5,23 +6,21 @@ import type {
   UpdateCategoryInput,
 } from "./category.schema.js";
 
-// Vérifie que l'utilisateur possède bien un contexte tenant.
-// Un utilisateur sans tenant ne peut pas manipuler les catégories tenant-scoped.
+// Vérifie le contexte tenant.
 const ensureTenantContext = (
   tenantId: string | null,
 ): string => {
   if (!tenantId) {
     throw new AppError(
       403,
-      "Tenant context is required",
+      "categories.tenantContextRequired",
     );
   }
 
   return tenantId;
 };
 
-// Vérifie l'unicité du nom d'une catégorie dans le tenant courant.
-// Lors d'une modification, la catégorie actuelle est exclue de la recherche.
+// Vérifie l'unicité du nom dans le tenant courant.
 const ensureUniqueName = async (
   tenantId: string,
   name: string,
@@ -48,13 +47,12 @@ const ensureUniqueName = async (
   if (existingCategory) {
     throw new AppError(
       409,
-      "A category with this name already exists in this tenant",
+      "categories.nameAlreadyExists",
     );
   }
 };
 
-// Vérifie l'unicité du slug d'une catégorie dans le tenant courant.
-// Lors d'une modification, la catégorie actuelle est exclue de la recherche.
+// Vérifie l'unicité du slug dans le tenant courant.
 const ensureUniqueSlug = async (
   tenantId: string,
   slug: string,
@@ -81,12 +79,12 @@ const ensureUniqueSlug = async (
   if (existingCategory) {
     throw new AppError(
       409,
-      "A category with this slug already exists in this tenant",
+      "categories.slugAlreadyExists",
     );
   }
 };
 
-// Crée une catégorie dans le tenant de l'utilisateur authentifié.
+// Création d'une catégorie.
 export const createCategory = async (
   tenantId: string | null,
   input: CreateCategoryInput,
@@ -115,7 +113,7 @@ export const createCategory = async (
   });
 };
 
-// Retourne toutes les catégories appartenant exclusivement au tenant courant.
+// Liste des catégories du tenant courant.
 export const listCategories = async (
   tenantId: string | null,
 ) => {
@@ -139,8 +137,7 @@ export const listCategories = async (
   });
 };
 
-// Retourne une catégorie précise appartenant au tenant courant.
-// Une catégorie d'un autre tenant est volontairement considérée comme introuvable.
+// Récupération d'une catégorie par son identifiant.
 export const getCategoryById = async (
   tenantId: string | null,
   categoryId: string,
@@ -166,14 +163,14 @@ export const getCategoryById = async (
   if (!category) {
     throw new AppError(
       404,
-      "Category not found",
+      "categories.notFound",
     );
   }
 
   return category;
 };
 
-// Modifie une catégorie existante dans le tenant courant.
+// Modification d'une catégorie.
 export const updateCategory = async (
   tenantId: string | null,
   categoryId: string,
@@ -196,12 +193,11 @@ export const updateCategory = async (
   if (!existingCategory) {
     throw new AppError(
       404,
-      "Category not found",
+      "categories.notFound",
     );
   }
 
-  // Vérifie l'unicité uniquement lorsque le nom est modifié.
-  if (input.name) {
+  if (input.name !== undefined) {
     await ensureUniqueName(
       currentTenantId,
       input.name,
@@ -209,8 +205,7 @@ export const updateCategory = async (
     );
   }
 
-  // Vérifie l'unicité uniquement lorsque le slug est modifié.
-  if (input.slug) {
+  if (input.slug !== undefined) {
     await ensureUniqueSlug(
       currentTenantId,
       input.slug,
@@ -220,13 +215,16 @@ export const updateCategory = async (
 
   return prisma.category.update({
     where: {
-      id: categoryId,
+      tenantId_id: {
+        tenantId: currentTenantId,
+        id: categoryId,
+      },
     },
     data: {
-      ...(input.name
+      ...(input.name !== undefined
         ? { name: input.name }
         : {}),
-      ...(input.slug
+      ...(input.slug !== undefined
         ? { slug: input.slug }
         : {}),
       ...(input.description !== undefined
@@ -246,7 +244,7 @@ export const updateCategory = async (
   });
 };
 
-// Supprime une catégorie uniquement lorsqu'aucune formation ne l'utilise.
+// Suppression d'une catégorie non utilisée par des formations.
 export const deleteCategory = async (
   tenantId: string | null,
   categoryId: string,
@@ -273,21 +271,23 @@ export const deleteCategory = async (
   if (!category) {
     throw new AppError(
       404,
-      "Category not found",
+      "categories.notFound",
     );
   }
 
-  // Une catégorie utilisée par une formation ne peut pas être supprimée.
   if (category._count.formations > 0) {
     throw new AppError(
       409,
-      "Category cannot be deleted because it is used by formations",
+      "categories.deletionBlockedByFormations",
     );
   }
 
   await prisma.category.delete({
     where: {
-      id: category.id,
+      tenantId_id: {
+        tenantId: currentTenantId,
+        id: category.id,
+      },
     },
   });
 };

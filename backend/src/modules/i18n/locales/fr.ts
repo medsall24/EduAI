@@ -66,6 +66,26 @@ export const fr: TranslationDictionary = {
   statusUpdated: "Le statut de l'utilisateur a été mis à jour avec succès."
   },
 
+ categories: {
+  nameTooShort: "Le nom doit contenir au moins 2 caractères.",
+  nameTooLong: "Le nom ne doit pas dépasser 255 caractères.",
+  slugTooShort: "Le slug doit contenir au moins 2 caractères.",
+  slugTooLong: "Le slug ne doit pas dépasser 255 caractères.",
+  slugInvalid: "Le slug doit contenir uniquement des lettres minuscules, des chiffres et des tirets.",
+  descriptionTooLong: "La description ne doit pas dépasser 5000 caractères.",
+  atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+  invalidId: "L'identifiant de la catégorie est invalide.",
+  tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+  nameAlreadyExists: "Une catégorie portant ce nom existe déjà dans cette organisation.",
+  slugAlreadyExists: "Une catégorie utilisant ce slug existe déjà dans cette organisation.",
+  notFound: "Catégorie introuvable.",
+  deletionBlockedByFormations: "Cette catégorie ne peut pas être supprimée, car elle est utilisée par des formations.",
+  invalidData: "Les données de la catégorie sont invalides.",
+  created: "Catégorie créée avec succès.",
+  updated: "Catégorie mise à jour avec succès.",
+  deleted: "Catégorie supprimée avec succès.",
+},
+
   tenants: {
     notFound: "Organisation introuvable.",
     accessDenied: "Vous n'avez pas accès à cette organisation.",
