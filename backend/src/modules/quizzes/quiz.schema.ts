@@ -1,130 +1,100 @@
+
 import { z } from "zod";
 
 /**
  * Validation des données nécessaires à la création d'un Quiz.
- *
- * Le quiz est rattaché à une Lesson.
- * Le tenantId n'est volontairement pas accepté ici :
- * il doit provenir du contexte d'authentification JWT
- * afin d'empêcher un utilisateur de manipuler le tenant.
  */
 export const createQuizSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(3, "Title must contain at least 3 characters")
-    .max(255, "Title must not exceed 255 characters"),
+    .min(3, "quizzes.titleTooShort")
+    .max(255, "quizzes.titleTooLong"),
 
   description: z
     .string()
     .trim()
-    .max(5000, "Description must not exceed 5000 characters")
+    .max(5000, "quizzes.descriptionTooLong")
     .optional(),
 
-  /**
-   * Durée maximale du quiz en minutes.
-   * La valeur est optionnelle : un quiz peut être sans limite de durée.
-   */
   duration: z
     .number()
-    .int("Duration must be an integer")
-    .positive("Duration must be greater than 0")
+    .int("quizzes.durationInteger")
+    .positive("quizzes.durationPositive")
     .optional(),
 
-  /**
-   * Score minimal requis pour réussir le quiz.
-   * Valeur exprimée en pourcentage, entre 0 et 100.
-   */
   passingScore: z
     .number()
-    .min(0, "Passing score must be at least 0")
-    .max(100, "Passing score must not exceed 100")
+    .min(0, "quizzes.passingScoreMin")
+    .max(100, "quizzes.passingScoreMax")
     .optional(),
 
-  /**
-   * Permet d'activer ou désactiver le quiz.
-   * Par défaut, Prisma utilise true.
-   */
   isActive: z.boolean().optional(),
 });
 
 /**
  * Validation des données autorisées lors de la modification d'un Quiz.
- *
- * Tous les champs sont optionnels car une mise à jour peut
- * ne concerner qu'une seule propriété.
  */
 export const updateQuizSchema = z
   .object({
     title: z
       .string()
       .trim()
-      .min(3, "Title must contain at least 3 characters")
-      .max(255, "Title must not exceed 255 characters")
+      .min(3, "quizzes.titleTooShort")
+      .max(255, "quizzes.titleTooLong")
       .optional(),
 
     description: z
       .string()
       .trim()
-      .max(5000, "Description must not exceed 5000 characters")
+      .max(5000, "quizzes.descriptionTooLong")
       .nullable()
       .optional(),
 
     duration: z
       .number()
-      .int("Duration must be an integer")
-      .positive("Duration must be greater than 0")
+      .int("quizzes.durationInteger")
+      .positive("quizzes.durationPositive")
       .nullable()
       .optional(),
 
     passingScore: z
       .number()
-      .min(0, "Passing score must be at least 0")
-      .max(100, "Passing score must not exceed 100")
+      .min(0, "quizzes.passingScoreMin")
+      .max(100, "quizzes.passingScoreMax")
       .optional(),
 
     isActive: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided",
+    message: "quizzes.atLeastOneFieldRequired",
   });
 
 /**
  * Validation de l'identifiant d'une Lesson.
- *
- * Utilisée notamment pour les routes :
- * POST /api/lessons/:lessonId/quizzes
  */
 export const lessonIdSchema = z.object({
-  lessonId: z.string().uuid("Invalid lesson ID"),
+  lessonId: z.string().uuid("quizzes.invalidLessonId"),
 });
 
 /**
  * Validation de l'identifiant d'un Quiz.
- *
- * Utilisée pour les routes ciblant directement un quiz.
  */
 export const quizIdSchema = z.object({
-  quizId: z.string().uuid("Invalid quiz ID"),
+  quizId: z.string().uuid("quizzes.invalidQuizId"),
 });
-
 
 /**
  * Validation de l'identifiant d'une tentative de quiz.
  */
 export const attemptIdSchema = z.object({
-  attemptId: z.string().uuid("Invalid attempt ID"),
+  attemptId: z.string().uuid("quizzes.invalidAttemptId"),
 });
 
-
 /**
- * Type TypeScript correspondant aux données de création d'un Quiz.
+ * Types TypeScript correspondant aux données des Quiz.
  */
 export type CreateQuizInput = z.infer<typeof createQuizSchema>;
-
-/**
- * Type TypeScript correspondant aux données de modification d'un Quiz.
- */
 export type UpdateQuizInput = z.infer<typeof updateQuizSchema>;
 
 /**
@@ -138,28 +108,25 @@ export const questionTypeSchema = z.enum([
 
 /**
  * Validation des données nécessaires à la création d'une Question.
- *
- * Le tenantId n'est volontairement pas accepté :
- * il provient exclusivement du contexte JWT.
  */
 export const createQuestionSchema = z.object({
   text: z
     .string()
     .trim()
-    .min(3, "Question text must contain at least 3 characters")
-    .max(5000, "Question text must not exceed 5000 characters"),
+    .min(3, "quizzes.questionTextTooShort")
+    .max(5000, "quizzes.questionTextTooLong"),
 
   type: questionTypeSchema,
 
   points: z
     .number()
-    .positive("Points must be greater than 0")
+    .positive("quizzes.pointsPositive")
     .optional(),
 
   position: z
     .number()
-    .int("Position must be an integer")
-    .positive("Position must be greater than 0"),
+    .int("quizzes.positionInteger")
+    .positive("quizzes.positionPositive"),
 });
 
 /**
@@ -171,64 +138,56 @@ export const updateQuestionSchema = z
     text: z
       .string()
       .trim()
-      .min(3, "Question text must contain at least 3 characters")
-      .max(5000, "Question text must not exceed 5000 characters")
+      .min(3, "quizzes.questionTextTooShort")
+      .max(5000, "quizzes.questionTextTooLong")
       .optional(),
 
     type: questionTypeSchema.optional(),
 
     points: z
       .number()
-      .positive("Points must be greater than 0")
+      .positive("quizzes.pointsPositive")
       .optional(),
 
     position: z
       .number()
-      .int("Position must be an integer")
-      .positive("Position must be greater than 0")
+      .int("quizzes.positionInteger")
+      .positive("quizzes.positionPositive")
       .optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided",
+    message: "quizzes.atLeastOneFieldRequired",
   });
 
 /**
  * Validation de l'identifiant d'une Question.
  */
 export const questionIdSchema = z.object({
-  questionId: z.string().uuid("Invalid question ID"),
+  questionId: z.string().uuid("quizzes.invalidQuestionId"),
 });
 
 /**
  * Types TypeScript correspondant aux données Question.
  */
-export type CreateQuestionInput = z.infer<
-  typeof createQuestionSchema
->;
-
-export type UpdateQuestionInput = z.infer<
-  typeof updateQuestionSchema
->;
-
+export type CreateQuestionInput = z.infer<typeof createQuestionSchema>;
+export type UpdateQuestionInput = z.infer<typeof updateQuestionSchema>;
 
 /**
  * Validation des données nécessaires à la création d'une option.
- *
- * Le tenantId provient exclusivement du contexte JWT.
  */
 export const createOptionSchema = z.object({
   text: z
     .string()
     .trim()
-    .min(1, "Option text must contain at least 1 character")
-    .max(2000, "Option text must not exceed 2000 characters"),
+    .min(1, "quizzes.optionTextTooShort")
+    .max(2000, "quizzes.optionTextTooLong"),
 
   isCorrect: z.boolean().optional(),
 
   position: z
     .number()
-    .int("Position must be an integer")
-    .positive("Position must be greater than 0"),
+    .int("quizzes.positionInteger")
+    .positive("quizzes.positionPositive"),
 });
 
 /**
@@ -240,77 +199,63 @@ export const updateOptionSchema = z
     text: z
       .string()
       .trim()
-      .min(1, "Option text must contain at least 1 character")
-      .max(2000, "Option text must not exceed 2000 characters")
+      .min(1, "quizzes.optionTextTooShort")
+      .max(2000, "quizzes.optionTextTooLong")
       .optional(),
 
     isCorrect: z.boolean().optional(),
 
     position: z
       .number()
-      .int("Position must be an integer")
-      .positive("Position must be greater than 0")
+      .int("quizzes.positionInteger")
+      .positive("quizzes.positionPositive")
       .optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided",
+    message: "quizzes.atLeastOneFieldRequired",
   });
 
 /**
  * Validation de l'identifiant d'une option.
  */
 export const optionIdSchema = z.object({
-  optionId: z.string().uuid("Invalid option ID"),
+  optionId: z.string().uuid("quizzes.invalidOptionId"),
 });
 
 /**
  * Types TypeScript correspondant aux données des options.
  */
-export type CreateOptionInput = z.infer<
-  typeof createOptionSchema
->;
-
-export type UpdateOptionInput = z.infer<
-  typeof updateOptionSchema
->;
-
-
+export type CreateOptionInput = z.infer<typeof createOptionSchema>;
+export type UpdateOptionInput = z.infer<typeof updateOptionSchema>;
 
 /**
  * Validation d'une réponse soumise par un apprenant.
- *
- * Un tableau vide signifie que l'apprenant a laissé
- * cette question sans réponse : elle vaudra 0 point.
  */
 export const submitAnswerSchema = z.object({
-  questionId: z.string().uuid("Invalid question ID"),
+  questionId: z.string().uuid("quizzes.invalidQuestionId"),
 
   optionIds: z
-    .array(z.string().uuid("Invalid option ID"))
-    .max(100, "Too many options selected")
+    .array(z.string().uuid("quizzes.invalidOptionId"))
+    .max(100, "quizzes.tooManyOptionsSelected")
     .refine(
       (optionIds) => new Set(optionIds).size === optionIds.length,
-      "Duplicate option IDs are not allowed",
+      "quizzes.duplicateOptionIds",
     ),
 });
 
-
 /**
  * Validation du corps de la soumission d'un quiz.
- *
- * Le score et le statut de réussite ne sont pas acceptés :
- * ils seront calculés exclusivement par le serveur.
  */
 export const submitQuizSchema = z.object({
   answers: z
     .array(submitAnswerSchema)
-    .min(1, "At least one answer is required")
-    .max(500, "Too many answers submitted")
+    .min(1, "quizzes.atLeastOneAnswerRequired")
+    .max(500, "quizzes.tooManyAnswers")
     .refine(
       (answers) =>
         new Set(answers.map((answer) => answer.questionId)).size ===
         answers.length,
-      "Duplicate question answers are not allowed",
+      "quizzes.duplicateQuestionAnswers",
     ),
 });
 
@@ -318,5 +263,4 @@ export const submitQuizSchema = z.object({
  * Type TypeScript des réponses soumises.
  */
 export type SubmitAnswerInput = z.infer<typeof submitAnswerSchema>;
-
 export type SubmitQuizInput = z.infer<typeof submitQuizSchema>;

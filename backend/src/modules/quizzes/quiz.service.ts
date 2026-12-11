@@ -1,5 +1,7 @@
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import type { SupportedLocale } from "../i18n/i18n.types.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
 import type {
   CreateOptionInput,
@@ -17,6 +19,7 @@ type TenantContext = {
   tenantId: string | null;
   roleId: string | null;
   systemRole: "SUPER_ADMIN" | null;
+  locale: SupportedLocale;
 };
 
 /**
@@ -49,7 +52,7 @@ type UpdateQuizInput = {
  */
 function ensureTenantContext(context: TenantContext): string {
   if (!context.tenantId) {
-    throw new AppError(403, "Tenant context is required");
+    throw new AppError(403, translate("quizzes.tenantContextRequired", context.locale));
   }
 
   return context.tenantId;
@@ -64,6 +67,7 @@ function ensureTenantContext(context: TenantContext): string {
 async function ensureLessonBelongsToTenant(
   lessonId: string,
   tenantId: string,
+  locale: SupportedLocale,
 ) {
   const lesson = await prisma.lesson.findFirst({
     where: {
@@ -73,7 +77,7 @@ async function ensureLessonBelongsToTenant(
   });
 
   if (!lesson) {
-    throw new AppError(400, "Lesson not found in this tenant");
+    throw new AppError(400, translate("quizzes.lessonNotFoundInTenant", locale));
   }
 
   return lesson;
@@ -91,7 +95,7 @@ export async function createQuiz(
   const tenantId = ensureTenantContext(context);
 
   // Vérifie que la Lesson appartient au tenant courant.
-  await ensureLessonBelongsToTenant(lessonId, tenantId);
+  await ensureLessonBelongsToTenant(lessonId, tenantId, context.locale);
 
   return prisma.quiz.create({
     data: {
@@ -126,7 +130,7 @@ export async function listQuizzes(
   const tenantId = ensureTenantContext(context);
 
   // Vérifie l'appartenance de la Lesson au tenant.
-  await ensureLessonBelongsToTenant(lessonId, tenantId);
+  await ensureLessonBelongsToTenant(lessonId, tenantId, context.locale);
 
   return prisma.quiz.findMany({
     where: {
@@ -222,7 +226,7 @@ export async function getQuiz(
   });
 
   if (!quiz) {
-    throw new AppError(404, "Quiz not found");
+    throw new AppError(404, translate("quizzes.quizNotFound", context.locale));
   }
 
   /**
@@ -267,7 +271,7 @@ export async function updateQuiz(
   });
 
   if (!existingQuiz) {
-    throw new AppError(404, "Quiz not found");
+    throw new AppError(404, translate("quizzes.quizNotFound", context.locale));
   }
 
   return prisma.quiz.update({
@@ -331,7 +335,7 @@ export async function deleteQuiz(
   });
 
   if (!existingQuiz) {
-    throw new AppError(404, "Quiz not found");
+    throw new AppError(404, translate("quizzes.quizNotFound", context.locale));
   }
 
   return prisma.quiz.delete({
@@ -369,6 +373,7 @@ type UpdateQuestionInput = {
 async function ensureQuizBelongsToTenant(
   quizId: string,
   tenantId: string,
+  locale: SupportedLocale,
 ) {
   const quiz = await prisma.quiz.findFirst({
     where: {
@@ -378,7 +383,7 @@ async function ensureQuizBelongsToTenant(
   });
 
   if (!quiz) {
-    throw new AppError(404, "Quiz not found");
+    throw new AppError(404, translate("quizzes.quizNotFound", locale));
   }
 
   return quiz;
@@ -450,7 +455,7 @@ export async function createQuestion(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  await ensureQuizBelongsToTenant(quizId, tenantId);
+  await ensureQuizBelongsToTenant(quizId, tenantId, context.locale);
 
   const existingQuestion = await prisma.question.findFirst({
     where: {
@@ -463,7 +468,7 @@ export async function createQuestion(
   if (existingQuestion) {
     throw new AppError(
       409,
-      "A question already exists at this position",
+      translate("quizzes.questionPositionConflict", context.locale),
     );
   }
 
@@ -501,7 +506,7 @@ export async function listQuestions(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  await ensureQuizBelongsToTenant(quizId, tenantId);
+  await ensureQuizBelongsToTenant(quizId, tenantId, context.locale);
 
 
   const questions = await prisma.question.findMany({
@@ -548,7 +553,7 @@ export async function updateQuestion(
   });
 
   if (!existingQuestion) {
-    throw new AppError(404, "Question not found");
+    throw new AppError(404, translate("quizzes.questionNotFound", context.locale));
   }
 
   if (input.position !== undefined) {
@@ -566,7 +571,7 @@ export async function updateQuestion(
     if (positionConflict) {
       throw new AppError(
         409,
-        "A question already exists at this position",
+        translate("quizzes.questionPositionConflict", context.locale),
       );
     }
   }
@@ -627,7 +632,7 @@ export async function deleteQuestion(
   });
 
   if (!existingQuestion) {
-    throw new AppError(404, "Question not found");
+    throw new AppError(404, translate("quizzes.questionNotFound", context.locale));
   }
 
   return prisma.question.delete({
@@ -690,7 +695,7 @@ export async function createOption(
 
   // Ne révèle pas l'existence d'une question appartenant à un autre tenant.
   if (!question) {
-    throw new AppError(404, "Question not found");
+    throw new AppError(404, translate("quizzes.questionNotFound", context.locale));
   }
 
   // Vérifie si la position demandée est déjà utilisée pour cette question.
@@ -707,7 +712,7 @@ export async function createOption(
 
   // Retourne un conflit si une option occupe déjà cette position.
   if (existingOption) {
-    throw new AppError(409, "An option already exists at this position");
+    throw new AppError(409, translate("quizzes.optionPositionConflict", context.locale));
   }
 
   // Enregistre l'option en utilisant le tenant issu du contexte sécurisé.
@@ -755,7 +760,7 @@ export async function listOptions(
 
   // Une question absente ou appartenant à un autre tenant renvoie 404.
   if (!question) {
-    throw new AppError(404, "Question not found");
+    throw new AppError(404, translate("quizzes.questionNotFound", context.locale));
   }
 
   // Récupère uniquement les options associées à cette question et à ce tenant.
@@ -803,7 +808,7 @@ export async function updateOption(
 
   // Refuse la modification si l'option n'existe pas dans ce tenant.
   if (!existingOption) {
-    throw new AppError(404, "Option not found");
+    throw new AppError(404, translate("quizzes.optionNotFound", context.locale));
   }
 
   // Si une nouvelle position est demandée, vérifie qu'elle est disponible.
@@ -825,7 +830,7 @@ export async function updateOption(
 
     // Empêche deux options de la même question d'avoir la même position.
     if (optionAtPosition) {
-      throw new AppError(409, "An option already exists at this position");
+      throw new AppError(409, translate("quizzes.optionPositionConflict", context.locale));
     }
   }
 
@@ -881,7 +886,7 @@ export async function deleteOption(
 
   // Renvoie 404 si l'option n'existe pas dans ce tenant.
   if (!existingOption) {
-    throw new AppError(404, "Option not found");
+    throw new AppError(404, translate("quizzes.optionNotFound", context.locale));
   }
 
   // Supprime uniquement l'option identifiée dans le tenant courant.
@@ -909,7 +914,7 @@ export async function startQuizAttempt(
 
 
 if (!context.roleId || context.systemRole === "SUPER_ADMIN") {
-  throw new AppError(403, "Only enrolled learners can start a quiz");
+  throw new AppError(403, translate("quizzes.onlyEnrolledLearnersCanStart", context.locale));
 }
 
 // Vérifie que le rôle appartient au tenant courant.
@@ -925,7 +930,7 @@ const role = await prisma.role.findFirst({
 
 // Seuls les apprenants peuvent démarrer une tentative.
 if (!role || role.name !== "APPRENANT") {
-  throw new AppError(403, "Only learners can start a quiz");
+  throw new AppError(403, translate("quizzes.onlyLearnersCanStart", context.locale));
 }
 
 
@@ -950,7 +955,7 @@ if (!role || role.name !== "APPRENANT") {
   });
 
   if (!quiz) {
-    throw new AppError(404, "Active quiz not found");
+    throw new AppError(404, translate("quizzes.activeQuizNotFound", context.locale));
   }
 
   const formationId = quiz.lesson.module.formation.id;
@@ -969,7 +974,7 @@ if (!role || role.name !== "APPRENANT") {
   });
 
   if (!enrollment) {
-    throw new AppError(403, "An active enrollment is required");
+    throw new AppError(403, translate("quizzes.activeEnrollmentRequired", context.locale));
   }
 
   // Une nouvelle tentative est créée sans modifier l'historique.
@@ -1008,7 +1013,7 @@ export async function submitQuizAttempt(
 
   // Vérifie que seul un apprenant du tenant peut soumettre ses réponses.
   if (!context.roleId || context.systemRole === "SUPER_ADMIN") {
-    throw new AppError(403, "Only learners can submit a quiz");
+    throw new AppError(403, translate("quizzes.onlyLearnersCanSubmit", context.locale));
   }
 
   const role = await prisma.role.findFirst({
@@ -1022,7 +1027,7 @@ export async function submitQuizAttempt(
   });
 
   if (!role || role.name !== "APPRENANT") {
-    throw new AppError(403, "Only learners can submit a quiz");
+    throw new AppError(403, translate("quizzes.onlyLearnersCanSubmit", context.locale));
   }
 
   // Vérifie que la tentative appartient à l'utilisateur connecté.
@@ -1050,15 +1055,15 @@ export async function submitQuizAttempt(
   });
 
   if (!attempt) {
-    throw new AppError(404, "Quiz attempt not found");
+    throw new AppError(404, translate("quizzes.attemptNotFound", context.locale));
   }
 
   if (attempt.completedAt !== null) {
-    throw new AppError(409, "This quiz attempt is already completed");
+    throw new AppError(409, translate("quizzes.attemptAlreadyCompleted", context.locale));
   }
 
   if (!attempt.quiz.isActive) {
-    throw new AppError(409, "This quiz is no longer active");
+    throw new AppError(409, translate("quizzes.quizNoLongerActive", context.locale));
   }
 
   // Vérifie que l'inscription à la formation est toujours active.
@@ -1075,7 +1080,7 @@ export async function submitQuizAttempt(
   });
 
   if (!enrollment) {
-    throw new AppError(403, "An active enrollment is required");
+    throw new AppError(403, translate("quizzes.activeEnrollmentRequired", context.locale));
   }
 
   // Récupère toutes les questions et leurs corrections côté serveur.
@@ -1095,7 +1100,7 @@ export async function submitQuizAttempt(
   });
 
   if (questions.length === 0) {
-    throw new AppError(409, "This quiz has no questions");
+    throw new AppError(409, translate("quizzes.quizHasNoQuestions", context.locale));
   }
 
   const questionMap = new Map(
@@ -1109,7 +1114,7 @@ export async function submitQuizAttempt(
     if (!question) {
       throw new AppError(
         400,
-        "A submitted question does not belong to this quiz",
+        translate("quizzes.submittedQuestionNotInQuiz", context.locale),
       );
     }
 
@@ -1119,7 +1124,7 @@ export async function submitQuizAttempt(
     ) {
       throw new AppError(
         400,
-        "A single-choice question accepts only one option",
+        translate("quizzes.singleChoiceOneOptionOnly", context.locale),
       );
     }
 
@@ -1131,7 +1136,7 @@ export async function submitQuizAttempt(
       if (!validOptionIds.has(optionId)) {
         throw new AppError(
           400,
-          "A selected option does not belong to its question",
+          translate("quizzes.selectedOptionNotInQuestion", context.locale),
         );
       }
     }
@@ -1193,7 +1198,7 @@ export async function submitQuizAttempt(
     if (finalized.count !== 1) {
       throw new AppError(
         409,
-        "This quiz attempt has already been submitted",
+        translate("quizzes.attemptAlreadySubmitted", context.locale),
       );
     }
 
