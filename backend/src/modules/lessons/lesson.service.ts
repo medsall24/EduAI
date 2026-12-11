@@ -1,16 +1,17 @@
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 
 /**
- * Contexte de s�curit� transmis au service.
- * Le tenantId provient de l'utilisateur authentifi�.
+ * Contexte de sécurité transmis au service.
+ * Le tenantId provient de l'utilisateur authentifié.
  */
 type TenantContext = {
   tenantId: string | null;
 };
 
 /**
- * Donn�es n�cessaires � la cr�ation d'une le�on.
+ * Données nécessaires à la création d'une leçon.
  */
 type CreateLessonInput = {
   moduleId: string;
@@ -26,7 +27,7 @@ type CreateLessonInput = {
 };
 
 /**
- * Donn�es pouvant �tre modifi�es lors de la mise � jour d'une le�on.
+ * Données pouvant être modifiées lors de la mise à jour d'une leçon.
  */
 type UpdateLessonInput = {
   title?: string;
@@ -41,20 +42,22 @@ type UpdateLessonInput = {
 };
 
 /**
- * V�rifie que la requ�te poss�de un contexte tenant valide.
- * Un utilisateur normal doit obligatoirement �tre rattach� � un tenant.
+ * Vérifie que la requête possède un contexte tenant valide.
  */
 function ensureTenantContext(context: TenantContext): string {
   if (!context.tenantId) {
-    throw new AppError(403, "Tenant context is required");
+    throw new AppError(
+      403,
+      "Tenant context is required",
+      "lessons.tenantContextRequired",
+    );
   }
 
   return context.tenantId;
 }
 
 /**
- * V�rifie que le module demand� appartient au tenant courant.
- * Cette v�rification emp�che l'acc�s � un module d'un autre tenant.
+ * Vérifie que le module demandé appartient au tenant courant.
  */
 async function ensureModuleBelongsToTenant(
   moduleId: string,
@@ -68,18 +71,19 @@ async function ensureModuleBelongsToTenant(
   });
 
   if (!module) {
-    throw new AppError(400, "Module not found in this tenant");
+    throw new AppError(
+      400,
+      "Module not found in this tenant",
+      "lessons.moduleNotFound",
+    );
   }
 
   return module;
 }
 
 /**
- * V�rifie qu'aucune autre le�on du m�me module
- * n'utilise d�j� la position demand�e.
- *
- * excludedLessonId est utilis� lors d'une modification
- * afin que la le�on puisse conserver sa propre position.
+ * Vérifie qu'aucune autre leçon du même module
+ * n'utilise déjà la position demandée.
  */
 async function ensurePositionIsAvailable(
   moduleId: string,
@@ -92,23 +96,26 @@ async function ensurePositionIsAvailable(
       tenantId,
       moduleId,
       position,
-      ...(excludedLessonId ? { id: { not: excludedLessonId } } : {}),
+      ...(excludedLessonId
+        ? { id: { not: excludedLessonId } }
+        : {}),
+    },
+    select: {
+      id: true,
     },
   });
 
   if (existingLesson) {
     throw new AppError(
-  409,
-  "A lesson with this position already exists in this module",
-);
+      409,
+      "A lesson with this position already exists in this module",
+      "lessons.positionAlreadyExists",
+    );
   }
 }
 
 /**
- * Cr�e une nouvelle le�on.
- *
- * La le�on est toujours enregistr�e avec le tenantId
- * provenant du contexte authentifi�.
+ * Crée une nouvelle leçon.
  */
 export async function createLesson(
   context: TenantContext,
@@ -116,10 +123,8 @@ export async function createLesson(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  // V�rifie que le module appartient au tenant courant.
   await ensureModuleBelongsToTenant(input.moduleId, tenantId);
 
-  // Emp�che les positions dupliqu�es dans le m�me module.
   await ensurePositionIsAvailable(
     input.moduleId,
     tenantId,
@@ -153,7 +158,7 @@ export async function createLesson(
 }
 
 /**
- * Retourne toutes les le�ons d'un module
+ * Retourne toutes les leçons d'un module
  * appartenant au tenant courant.
  */
 export async function listLessons(
@@ -162,7 +167,6 @@ export async function listLessons(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  // V�rifie l'appartenance du module au tenant.
   await ensureModuleBelongsToTenant(moduleId, tenantId);
 
   return prisma.lesson.findMany({
@@ -170,7 +174,6 @@ export async function listLessons(
       tenantId,
       moduleId,
     },
-    // Les le�ons sont retourn�es dans l'ordre p�dagogique.
     orderBy: {
       position: "asc",
     },
@@ -187,9 +190,8 @@ export async function listLessons(
 }
 
 /**
- * R�cup�re une le�on appartenant au tenant courant.
- *
- * Les ressources associ�es sont �galement retourn�es.
+ * Récupère une leçon appartenant au tenant courant,
+ * avec son module et ses ressources associées.
  */
 export async function getLesson(
   context: TenantContext,
@@ -215,14 +217,18 @@ export async function getLesson(
   });
 
   if (!lesson) {
-  throw new AppError(404, "Lesson not found");
-}
+    throw new AppError(
+      404,
+      "Lesson not found",
+      "lessons.notFound",
+    );
+  }
 
   return lesson;
 }
 
 /**
- * Met � jour une le�on appartenant au tenant courant.
+ * Met à jour une leçon appartenant au tenant courant.
  */
 export async function updateLesson(
   context: TenantContext,
@@ -231,7 +237,6 @@ export async function updateLesson(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  // Recherche uniquement dans le tenant courant.
   const existingLesson = await prisma.lesson.findFirst({
     where: {
       id,
@@ -240,10 +245,13 @@ export async function updateLesson(
   });
 
   if (!existingLesson) {
-    throw new AppError(404, "Lesson not found");
+    throw new AppError(
+      404,
+      "Lesson not found",
+      "lessons.notFound",
+    );
   }
 
-  // Si la position change, v�rifie qu'elle reste disponible.
   if (
     input.position !== undefined &&
     input.position !== existingLesson.position
@@ -262,12 +270,18 @@ export async function updateLesson(
       tenantId,
     },
     data: {
-      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.title !== undefined
+        ? { title: input.title }
+        : {}),
       ...(input.description !== undefined
         ? { description: input.description }
         : {}),
-      ...(input.type !== undefined ? { type: input.type } : {}),
-      ...(input.content !== undefined ? { content: input.content } : {}),
+      ...(input.type !== undefined
+        ? { type: input.type }
+        : {}),
+      ...(input.content !== undefined
+        ? { content: input.content }
+        : {}),
       ...(input.videoUrl !== undefined
         ? { videoUrl: input.videoUrl }
         : {}),
@@ -297,7 +311,7 @@ export async function updateLesson(
 }
 
 /**
- * Supprime une le�on appartenant au tenant courant.
+ * Supprime une leçon appartenant au tenant courant.
  */
 export async function deleteLesson(
   context: TenantContext,
@@ -305,7 +319,6 @@ export async function deleteLesson(
 ) {
   const tenantId = ensureTenantContext(context);
 
-  // V�rifie que la le�on appartient bien au tenant.
   const existingLesson = await prisma.lesson.findFirst({
     where: {
       id,
@@ -314,7 +327,11 @@ export async function deleteLesson(
   });
 
   if (!existingLesson) {
-    throw new AppError(404, "Lesson not found");
+    throw new AppError(
+      404,
+      "Lesson not found",
+      "lessons.notFound",
+    );
   }
 
   return prisma.lesson.delete({

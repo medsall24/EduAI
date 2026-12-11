@@ -143,11 +143,27 @@ formations: {
   atLeastOneFieldRequired: "At least one field must be provided.",
 },
   lessons: {
-    notFound: "Lesson not found.",
-    created: "Lesson created successfully.",
-    updated: "Lesson updated successfully.",
-    deleted: "Lesson deleted successfully.",
-  },
+  notFound: "Lesson not found.",
+  created: "Lesson created successfully.",
+  updated: "Lesson updated successfully.",
+  deleted: "Lesson deleted successfully.",
+
+  tenantContextRequired: "Organization context is required.",
+  moduleNotFound: "Module not found in this organization.",
+  positionAlreadyExists: "A lesson already uses this position in this module.",
+
+  invalidModuleId: "The module identifier is invalid.",
+  titleTooShort: "The title must contain at least 3 characters.",
+  titleTooLong: "The title must not exceed 255 characters.",
+  descriptionTooLong: "The description must not exceed 5000 characters.",
+  invalidVideoUrl: "The video URL is invalid.",
+  durationNotInteger: "The duration must be an integer.",
+  durationMustBePositive: "The duration must be greater than zero.",
+  positionNotInteger: "The position must be an integer.",
+  positionMustBePositive: "The position must be greater than zero.",
+  invalidId: "The lesson identifier is invalid.",
+  atLeastOneFieldRequired: "At least one field must be provided.",
+},
 
   enrollment: {
     notFound: "Enrollment not found.",

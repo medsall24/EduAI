@@ -141,12 +141,29 @@ export const fr: TranslationDictionary = {
   invalidId: "L'identifiant du module est invalide.",
   atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
 },
+
   lessons: {
-    notFound: "Leçon introuvable.",
-    created: "Leçon créée avec succès.",
-    updated: "Leçon modifiée avec succès.",
-    deleted: "Leçon supprimée avec succès.",
-  },
+  notFound: "Leçon introuvable.",
+  created: "Leçon créée avec succès.",
+  updated: "Leçon modifiée avec succès.",
+  deleted: "Leçon supprimée avec succès.",
+
+  tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+  moduleNotFound: "Module introuvable dans cette organisation.",
+  positionAlreadyExists: "Une leçon utilise déjà cette position dans ce module.",
+
+  invalidModuleId: "L'identifiant du module est invalide.",
+  titleTooShort: "Le titre doit contenir au moins 3 caractères.",
+  titleTooLong: "Le titre ne doit pas dépasser 255 caractères.",
+  descriptionTooLong: "La description ne doit pas dépasser 5000 caractères.",
+  invalidVideoUrl: "L'URL de la vidéo est invalide.",
+  durationNotInteger: "La durée doit être un nombre entier.",
+  durationMustBePositive: "La durée doit être supérieure à zéro.",
+  positionNotInteger: "La position doit être un nombre entier.",
+  positionMustBePositive: "La position doit être supérieure à zéro.",
+  invalidId: "L'identifiant de la leçon est invalide.",
+  atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+},
 
   enrollment: {
     notFound: "Inscription introuvable.",

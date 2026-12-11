@@ -141,12 +141,28 @@ modules: {
   atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
 },
 
-  lessons: {
-    notFound: "الدرس غير موجود.",
-    created: "تم إنشاء الدرس بنجاح.",
-    updated: "تم تحديث الدرس بنجاح.",
-    deleted: "تم حذف الدرس بنجاح.",
-  },
+lessons: {
+  notFound: "الدرس غير موجود.",
+  created: "تم إنشاء الدرس بنجاح.",
+  updated: "تم تحديث الدرس بنجاح.",
+  deleted: "تم حذف الدرس بنجاح.",
+
+  tenantContextRequired: "سياق المؤسسة مطلوب.",
+  moduleNotFound: "الوحدة غير موجودة في هذه المؤسسة.",
+  positionAlreadyExists: "يوجد درس آخر يستخدم هذا الترتيب بالفعل في هذه الوحدة.",
+
+  invalidModuleId: "معرّف الوحدة غير صالح.",
+  titleTooShort: "يجب ألا يقل عنوان الدرس عن 3 أحرف.",
+  titleTooLong: "يجب ألا يتجاوز عنوان الدرس 255 حرفاً.",
+  descriptionTooLong: "يجب ألا يتجاوز وصف الدرس 5000 حرف.",
+  invalidVideoUrl: "رابط الفيديو غير صالح.",
+  durationNotInteger: "يجب أن تكون المدة عدداً صحيحاً.",
+  durationMustBePositive: "يجب أن تكون المدة أكبر من صفر.",
+  positionNotInteger: "يجب أن يكون الترتيب عدداً صحيحاً.",
+  positionMustBePositive: "يجب أن يكون الترتيب أكبر من صفر.",
+  invalidId: "معرّف الدرس غير صالح.",
+  atLeastOneFieldRequired: "يجب تقديم حقل واحد على الأقل.",
+},
 
   enrollment: {
     notFound: "التسجيل غير موجود.",

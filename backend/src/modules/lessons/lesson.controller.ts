@@ -1,10 +1,23 @@
-import { Request, Response, NextFunction } from "express";
+
+import type {
+  NextFunction,
+  Request,
+  Response,
+} from "express";
+
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
+
 import {
   createLessonSchema,
   updateLessonSchema,
   lessonIdSchema,
   moduleIdSchema,
 } from "./lesson.schema.js";
+
 import {
   createLesson,
   listLessons,
@@ -13,27 +26,32 @@ import {
   deleteLesson,
 } from "./lesson.service.js";
 
+const getLocale = (res: Response): SupportedLocale => {
+  const locale = res.locals.locale ?? res.locals.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+};
+
 /**
- * Crée une nouvelle leçon.
+ * CrÃ©e une nouvelle leÃ§on.
  */
 export async function createLessonController(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void> {
   try {
-    // Validation des données reçues dans le body.
     const validation = createLessonSchema.safeParse(req.body);
 
     if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid lesson data",
-        errors: validation.error.flatten(),
-      });
+      next(validation.error);
+      return;
     }
 
-    // Le tenantId provient de l'utilisateur authentifié.
     const tenantId = req.user?.tenantId ?? null;
 
     const lesson = await createLesson(
@@ -41,7 +59,7 @@ export async function createLessonController(
       validation.data,
     );
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
       data: lesson,
     });
@@ -51,23 +69,19 @@ export async function createLessonController(
 }
 
 /**
- * Retourne toutes les leçons d'un module.
+ * Retourne toutes les leÃ§ons d'un module.
  */
 export async function listLessonsController(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void> {
   try {
-    // Validation de l'identifiant du module.
     const validation = moduleIdSchema.safeParse(req.params);
 
     if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid module ID",
-        errors: validation.error.flatten(),
-      });
+      next(validation.error);
+      return;
     }
 
     const tenantId = req.user?.tenantId ?? null;
@@ -77,7 +91,7 @@ export async function listLessonsController(
       validation.data.moduleId,
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: lessons,
     });
@@ -87,23 +101,19 @@ export async function listLessonsController(
 }
 
 /**
- * Retourne une leçon par son identifiant.
+ * Retourne une leÃ§on par son identifiant.
  */
 export async function getLessonController(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void> {
   try {
-    // Validation de l'identifiant de la leçon.
     const validation = lessonIdSchema.safeParse(req.params);
 
     if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid lesson ID",
-        errors: validation.error.flatten(),
-      });
+      next(validation.error);
+      return;
     }
 
     const tenantId = req.user?.tenantId ?? null;
@@ -113,7 +123,7 @@ export async function getLessonController(
       validation.data.id,
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: lesson,
     });
@@ -123,34 +133,26 @@ export async function getLessonController(
 }
 
 /**
- * Modifie une leçon existante.
+ * Modifie une leÃ§on existante.
  */
 export async function updateLessonController(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void> {
   try {
-    // Validation de l'identifiant de la leçon.
     const idValidation = lessonIdSchema.safeParse(req.params);
 
     if (!idValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid lesson ID",
-        errors: idValidation.error.flatten(),
-      });
+      next(idValidation.error);
+      return;
     }
 
-    // Validation des données à modifier.
     const bodyValidation = updateLessonSchema.safeParse(req.body);
 
     if (!bodyValidation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid lesson data",
-        errors: bodyValidation.error.flatten(),
-      });
+      next(bodyValidation.error);
+      return;
     }
 
     const tenantId = req.user?.tenantId ?? null;
@@ -161,7 +163,7 @@ export async function updateLessonController(
       bodyValidation.data,
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: lesson,
     });
@@ -171,23 +173,19 @@ export async function updateLessonController(
 }
 
 /**
- * Supprime une leçon.
+ * Supprime une leÃ§on.
  */
 export async function deleteLessonController(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void> {
   try {
-    // Validation de l'identifiant de la leçon.
     const validation = lessonIdSchema.safeParse(req.params);
 
     if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid lesson ID",
-        errors: validation.error.flatten(),
-      });
+      next(validation.error);
+      return;
     }
 
     const tenantId = req.user?.tenantId ?? null;
@@ -197,9 +195,9 @@ export async function deleteLessonController(
       validation.data.id,
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
-      message: "Lesson deleted successfully",
+      message: translate("lessons.deleted", getLocale(res)),
     });
   } catch (error) {
     next(error);
