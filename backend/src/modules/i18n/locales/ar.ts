@@ -210,11 +210,18 @@ lessons: {
   deleted: "تم حذف التسجيل بنجاح.",
   cancelled: "تم إلغاء التسجيل بنجاح.",
 },
-
-  progress: {
-    updated: "تم تحديث التقدم بنجاح.",
-    notFound: "بيانات التقدم غير موجودة.",
-  },
+progress: {
+  invalidLessonId: "معرّف الدرس غير صالح.",
+  invalidCompletionStatus: "حالة إكمال الدرس غير صالحة.",
+  notActivelyEnrolled: "يجب أن يكون لديك تسجيل نشط في هذه الدورة التدريبية.",
+  lessonNotFound: "الدرس غير موجود في هذه الدورة التدريبية.",
+  authenticationRequired: "المصادقة مطلوبة.",
+  tenantContextRequired: "سياق المؤسسة مطلوب.",
+  invalidData: "البيانات المقدمة غير صالحة.",
+  formationIdRequired: "معرّف الدورة التدريبية مطلوب.",
+  updated: "تم تحديث التقدم بنجاح.",
+  notFound: "بيانات التقدم غير موجودة.",
+},
 
   quizzes: {
     notFound: "الاختبار غير موجود.",

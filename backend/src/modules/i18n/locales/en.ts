@@ -211,11 +211,18 @@ formations: {
   deleted: "Enrollment deleted successfully.",
   cancelled: "Enrollment cancelled successfully.",
 },
-
-  progress: {
-    updated: "Progress updated successfully.",
-    notFound: "Progress not found.",
-  },
+progress: {
+  invalidLessonId: "The lesson ID is invalid.",
+  invalidCompletionStatus: "The completion status is invalid.",
+  notActivelyEnrolled: "You must have an active enrollment in this formation.",
+  lessonNotFound: "Lesson not found in this formation.",
+  authenticationRequired: "Authentication is required.",
+  tenantContextRequired: "The organization context is required.",
+  invalidData: "The provided data is invalid.",
+  formationIdRequired: "The formation ID is required.",
+  updated: "Progress updated successfully.",
+  notFound: "Progress not found.",
+},
 
   quizzes: {
     notFound: "Quiz not found.",

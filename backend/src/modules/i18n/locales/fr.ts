@@ -213,9 +213,17 @@ export const fr: TranslationDictionary = {
 },
 
   progress: {
-    updated: "Progression mise à jour avec succès.",
-    notFound: "Progression introuvable.",
-  },
+  invalidLessonId: "L'identifiant de la leçon est invalide.",
+  invalidCompletionStatus: "Le statut de complétion est invalide.",
+  notActivelyEnrolled: "Vous devez avoir une inscription active à cette formation.",
+  lessonNotFound: "Leçon introuvable dans cette formation.",
+  authenticationRequired: "Authentification obligatoire.",
+  tenantContextRequired: "Le contexte de l'organisation est requis.",
+  invalidData: "Les données fournies sont invalides.",
+  formationIdRequired: "L'identifiant de la formation est obligatoire.",
+  updated: "Progression mise à jour avec succès.",
+  notFound: "Progression introuvable.",
+},
 
   quizzes: {
     notFound: "Quiz introuvable.",

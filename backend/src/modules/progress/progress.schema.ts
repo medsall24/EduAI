@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 /**
@@ -8,8 +9,10 @@ import { z } from "zod";
  * - isCompleted : indique si la leçon est terminée.
  */
 export const updateProgressSchema = z.object({
-  lessonId: z.string().uuid(),
-  isCompleted: z.boolean(),
+  lessonId: z.string().uuid("progress.invalidLessonId"),
+  isCompleted: z.boolean({
+    message: "progress.invalidCompletionStatus",
+  }),
 });
 
 /**
