@@ -1,20 +1,32 @@
-
 import type { Request, Response, NextFunction } from "express";
-import { z } from "zod";
 
 import {
-  certificateIdSchema,
-  rejectCertificateSchema,
-  revokeCertificateSchema,
-
+  getCertificateIdSchema,
+  getFormationIdSchema,
+  getRejectCertificateSchema,
+  getRevokeCertificateSchema,
 } from "./certificate.schema.js";
 
 import { CertificateService } from "./certificate.service.js";
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
-const formationIdSchema = z.object({
-  formationId: z.string().uuid("Identifiant de formation invalide."),
-});
+/**
+ * Récupère la langue définie par le middleware i18n.
+ * Seules les langues fr, en et ar sont acceptées.
+ */
+function getLocale(res: Response): SupportedLocale {
+const candidate = res.locals?.locale ?? res.locals?.browserLocale;
+  if (candidate === "fr" || candidate === "en" || candidate === "ar") {
+    return candidate;
+  }
+
+  return DEFAULT_LOCALE;
+}
 
 /**
  * Vérifier l'éligibilité d'un apprenant.
@@ -24,28 +36,37 @@ export async function checkEligibilityController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     const user = req.user;
 
     if (!user?.tenantId || !user.userId) {
-      throw new AppError(401, "Contexte utilisateur ou tenant manquant.");
+      throw new AppError(
+        401,
+        translate("certificates.userTenantContextMissing", locale),
+      );
     }
 
-    const validation = formationIdSchema.safeParse(req.params);
+    const validation = getFormationIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de formation invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidFormationId", locale),
+      );
     }
 
     const result = await CertificateService.checkEligibility(
       user.tenantId,
       user.userId,
       validation.data.formationId,
+      locale,
     );
 
     res.status(200).json({
       success: true,
-      message: "Vérification de l'éligibilité effectuée.",
+      message: translate("certificates.eligibilityChecked", locale),
       data: result,
     });
   } catch (error) {
@@ -61,28 +82,37 @@ export async function requestCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     const user = req.user;
 
     if (!user?.tenantId || !user.userId) {
-      throw new AppError(401, "Contexte utilisateur ou tenant manquant.");
+      throw new AppError(
+        401,
+        translate("certificates.userTenantContextMissing", locale),
+      );
     }
 
-    const validation = formationIdSchema.safeParse(req.params);
+    const validation = getFormationIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de formation invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidFormationId", locale),
+      );
     }
 
     const certificate = await CertificateService.requestCertificate(
       user.tenantId,
       user.userId,
       validation.data.formationId,
+      locale,
     );
 
     res.status(201).json({
       success: true,
-      message: "Demande de certificat créée et en attente de validation.",
+      message: translate("certificates.requestCreated", locale),
       data: certificate,
     });
   } catch (error) {
@@ -98,17 +128,22 @@ export async function listPendingCertificatesController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
     const certificates =
-      await CertificateService.listPendingCertificates(req.user);
+      await CertificateService.listPendingCertificates(req.user, locale);
 
     res.status(200).json({
       success: true,
-      message: "Demandes en attente récupérées.",
+      message: translate("certificates.pendingRequestsRetrieved", locale),
       data: certificates,
     });
   } catch (error) {
@@ -124,25 +159,34 @@ export async function approveCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
-    const validation = certificateIdSchema.safeParse(req.params);
+    const validation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
     const certificate = await CertificateService.approveCertificate(
       req.user,
       validation.data.certificateId,
+      locale,
     );
 
     res.status(200).json({
       success: true,
-      message: "Demande de certificat approuvée.",
+      message: translate("certificates.requestApproved", locale),
       data: certificate,
     });
   } catch (error) {
@@ -158,23 +202,31 @@ export async function rejectCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
-    const paramsValidation = certificateIdSchema.safeParse(req.params);
+    const paramsValidation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!paramsValidation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
-    const bodyValidation = rejectCertificateSchema.safeParse(req.body);
+    const bodyValidation = getRejectCertificateSchema(locale).safeParse(req.body);
 
     if (!bodyValidation.success) {
       throw new AppError(
         400,
-        "Le motif de refus est invalide ou manquant.",
+        translate("certificates.invalidRejectionReason", locale),
       );
     }
 
@@ -182,11 +234,12 @@ export async function rejectCertificateController(
       req.user,
       paramsValidation.data.certificateId,
       bodyValidation.data.reason,
+      locale,
     );
 
     res.status(200).json({
       success: true,
-      message: "Demande de certificat refusée.",
+      message: translate("certificates.requestRejected", locale),
       data: certificate,
     });
   } catch (error) {
@@ -202,23 +255,31 @@ export async function revokeCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
-    const paramsValidation = certificateIdSchema.safeParse(req.params);
+    const paramsValidation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!paramsValidation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
-    const bodyValidation = revokeCertificateSchema.safeParse(req.body);
+    const bodyValidation = getRevokeCertificateSchema(locale).safeParse(req.body);
 
     if (!bodyValidation.success) {
       throw new AppError(
         400,
-        "Le motif de révocation est invalide ou manquant.",
+        translate("certificates.invalidRevocationReason", locale),
       );
     }
 
@@ -226,17 +287,19 @@ export async function revokeCertificateController(
       req.user,
       paramsValidation.data.certificateId,
       bodyValidation.data.reason,
+      locale,
     );
 
     res.status(200).json({
       success: true,
-      message: "Certificat révoqué avec succès.",
+      message: translate("certificates.certificateRevoked", locale),
       data: certificate,
     });
   } catch (error) {
     next(error);
   }
 }
+
 /**
  * Générer et délivrer officiellement un certificat PDF.
  */
@@ -245,33 +308,43 @@ export async function issueCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
     // Validation de l'identifiant du certificat.
-    const validation = certificateIdSchema.safeParse(req.params);
+    const validation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
     // Génération du PDF et délivrance du certificat.
     const certificate = await CertificateService.issueCertificate(
       req.user,
       validation.data.certificateId,
+      locale,
     );
 
     res.status(200).json({
       success: true,
-      message: "Certificat généré et délivré avec succès.",
+      message: translate("certificates.certificateIssued", locale),
       data: certificate,
     });
   } catch (error) {
     next(error);
   }
 }
+
 /**
  * Télécharger le PDF d'un certificat délivré.
  */
@@ -280,20 +353,29 @@ export async function downloadCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     if (!req.user) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
-    const validation = certificateIdSchema.safeParse(req.params);
+    const validation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
     const pdfBuffer = await CertificateService.downloadCertificate(
       req.user,
       validation.data.certificateId,
+      locale,
     );
 
     res.status(200);
@@ -318,22 +400,31 @@ export async function downloadOwnCertificateController(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const locale = getLocale(res);
+
   try {
     const user = req.user;
 
     if (!user?.tenantId || !user.userId) {
-      throw new AppError(401, "Authentification requise.");
+      throw new AppError(
+        401,
+        translate("certificates.authenticationRequired", locale),
+      );
     }
 
-    const validation = certificateIdSchema.safeParse(req.params);
+    const validation = getCertificateIdSchema(locale).safeParse(req.params);
 
     if (!validation.success) {
-      throw new AppError(400, "Identifiant de certificat invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidCertificateId", locale),
+      );
     }
 
     const pdfBuffer = await CertificateService.downloadOwnCertificate(
       user,
       validation.data.certificateId,
+      locale,
     );
 
     res.status(200);

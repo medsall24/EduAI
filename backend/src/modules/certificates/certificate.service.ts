@@ -1,4 +1,3 @@
-
 import {
   CertificateStatus,
   EnrollmentStatus,
@@ -10,6 +9,11 @@ import { randomUUID } from "node:crypto";
 
 import { certificateStorage } from "./storage/storage.factory.js";
 import { CertificatePdfService } from "./certificate.pdf.service.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 type EligibilityResult = {
   eligible: boolean;
@@ -47,6 +51,7 @@ export class CertificateService {
     tenantId: string,
     userId: string,
     formationId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<EligibilityResult> {
     const reasons: string[] = [];
 
@@ -66,7 +71,7 @@ export class CertificateService {
       return {
         eligible: false,
         reasons: [
-          "L'inscription à cette formation n'est pas terminée.",
+          translate("certificates.enrollmentNotCompleted", locale),
         ],
         enrollmentId: null,
         completedLessons: 0,
@@ -118,7 +123,7 @@ export class CertificateService {
 
     if (completedLessons < lessons.length) {
       reasons.push(
-        "Certaines leçons obligatoires de la formation ne sont pas terminées.",
+        translate("certificates.mandatoryLessonsIncomplete", locale),
       );
     }
 
@@ -128,50 +133,50 @@ export class CertificateService {
 
     let passedQuizzes = 0;
 
-if (quizzes.length > 0) {
-  const attempts = await prisma.quizAttempt.findMany({
-    where: {
-      tenantId,
-      userId,
-      quizId: {
-        in: quizzes.map((quiz) => quiz.id),
-      },
-      passed: true,
-      completedAt: {
-        not: null,
-      },
-    },
-    select: {
-      quizId: true,
-      percentage: true,
-    },
-  });
+    if (quizzes.length > 0) {
+      const attempts = await prisma.quizAttempt.findMany({
+        where: {
+          tenantId,
+          userId,
+          quizId: {
+            in: quizzes.map((quiz) => quiz.id),
+          },
+          passed: true,
+          completedAt: {
+            not: null,
+          },
+        },
+        select: {
+          quizId: true,
+          percentage: true,
+        },
+      });
 
-  const passedQuizIds = new Set(
-    attempts
-      .filter((attempt) => {
-        const quiz = quizzes.find(
-          (item) => item.id === attempt.quizId,
-        );
+      const passedQuizIds = new Set(
+        attempts
+          .filter((attempt) => {
+            const quiz = quizzes.find(
+              (item) => item.id === attempt.quizId,
+            );
 
-        return quiz !== undefined &&
-          attempt.percentage >= quiz.passingScore;
-      })
-      .map((attempt) => attempt.quizId),
-  );
+            return quiz !== undefined &&
+              attempt.percentage >= quiz.passingScore;
+          })
+          .map((attempt) => attempt.quizId),
+      );
 
-  passedQuizzes = passedQuizIds.size;
-}
+      passedQuizzes = passedQuizIds.size;
+    }
 
     if (passedQuizzes < quizzes.length) {
       reasons.push(
-        "Certains quiz obligatoires n'ont pas encore été réussis.",
+        translate("certificates.mandatoryQuizzesNotPassed", locale),
       );
     }
 
     if (lessons.length === 0) {
       reasons.push(
-        "Aucune leçon obligatoire active n'a été trouvée pour cette formation.",
+        translate("certificates.noMandatoryLessonsFound", locale),
       );
     }
 
@@ -186,77 +191,77 @@ if (quizzes.length > 0) {
     };
   }
 
-
-/**
- * Crée une demande de certificat après vérification
- * des conditions d'éligibilité.
- */
-static async requestCertificate(
-  tenantId: string,
-  userId: string,
-  formationId: string,
-) {
-  const eligibility = await this.checkEligibility(
-    tenantId,
-    userId,
-    formationId,
-  );
-
-  if (!eligibility.eligible || !eligibility.enrollmentId) {
-    throw new AppError(
-      400,
-      eligibility.reasons.join(" "),
-    );
-  }
-
-  const existingCertificate = await prisma.certificate.findFirst({
-    where: {
+  /**
+   * Crée une demande de certificat après vérification
+   * des conditions d'éligibilité.
+   */
+  static async requestCertificate(
+    tenantId: string,
+    userId: string,
+    formationId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ) {
+    const eligibility = await this.checkEligibility(
       tenantId,
-      enrollmentId: eligibility.enrollmentId,
-      status: {
-        in: [
-          CertificateStatus.PENDING_VALIDATION,
-          CertificateStatus.APPROVED,
-          CertificateStatus.ISSUED,
-        ],
-      },
-    },
-  });
-
-  if (existingCertificate) {
-    throw new AppError(
-      409,
-      "Une demande de certificat est déjà en cours ou un certificat a déjà été délivré.",
+      userId,
+      formationId,
+      locale,
     );
-  }
 
-  try {
-    return await prisma.certificate.create({
-      data: {
-        tenantId,
-        enrollmentId: eligibility.enrollmentId,
-        formationId,
-        learnerId: userId,
-        status: CertificateStatus.PENDING_VALIDATION,
-      },
-    });
-  } catch (error: unknown) {
-    if (
-      error !== null &&
-      typeof error === "object" &&
-      "code" in error &&
-      error.code === "P2002"
-    ) {
+    if (!eligibility.eligible || !eligibility.enrollmentId) {
       throw new AppError(
-        409,
-        "Une demande de certificat est déjà en cours ou un certificat a déjà été délivré.",
+        400,
+        eligibility.reasons.join(" "),
       );
     }
 
-    throw error;
-  }
-}
+    const existingCertificate = await prisma.certificate.findFirst({
+      where: {
+        tenantId,
+        enrollmentId: eligibility.enrollmentId,
+        status: {
+          in: [
+            CertificateStatus.PENDING_VALIDATION,
+            CertificateStatus.APPROVED,
+            CertificateStatus.ISSUED,
+          ],
+        },
+      },
+    });
 
+    if (existingCertificate) {
+      throw new AppError(
+        409,
+        translate("certificates.requestAlreadyExists", locale),
+      );
+    }
+
+    try {
+      return await prisma.certificate.create({
+        data: {
+          tenantId,
+          enrollmentId: eligibility.enrollmentId,
+          formationId,
+          learnerId: userId,
+          status: CertificateStatus.PENDING_VALIDATION,
+        },
+      });
+    } catch (error: unknown) {
+      if (
+        error !== null &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "P2002"
+      ) {
+        throw new AppError(
+          409,
+          translate("certificates.requestAlreadyExists", locale),
+        );
+      }
+
+      throw error;
+    }
+  }
 
   /**
    * Vérifie que le validateur appartient à un tenant.
@@ -266,18 +271,19 @@ static async requestCertificate(
    */
   private static assertTenantReviewer(
     reviewer: ReviewerContext,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): asserts reviewer is TenantReviewerContext {
     if (reviewer.systemRole === "SUPER_ADMIN") {
       throw new AppError(
         403,
-        "Le SUPER_ADMIN ne peut pas gérer les validations de certificats.",
+        translate("certificates.superAdminCannotManageValidation", locale),
       );
     }
 
     if (!reviewer.tenantId || !reviewer.roleId) {
       throw new AppError(
         403,
-        "Contexte tenant ou rôle manquant.",
+        translate("certificates.tenantOrRoleContextMissing", locale),
       );
     }
   }
@@ -291,8 +297,9 @@ static async requestCertificate(
   private static async assertReviewerAccess(
     reviewer: ReviewerContext,
     formationId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<void> {
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     const role = await prisma.role.findFirst({
       where: {
@@ -305,18 +312,18 @@ static async requestCertificate(
     });
 
     if (!role) {
-
       throw new AppError(
         403,
-        "Rôle utilisateur introuvable.",
+        translate("certificates.reviewerRoleNotFound", locale),
       );
     }
+
     if (!["TENANT_ADMIN", "FORMATEUR"].includes(role.name)) {
-  throw new AppError(
-    403,
-    "Vous n'avez pas le rôle nécessaire pour gérer les certificats.",
-  );
-}
+      throw new AppError(
+        403,
+        translate("certificates.reviewerRoleRequired", locale),
+      );
+    }
 
     const formation = await prisma.formation.findFirst({
       where: {
@@ -331,7 +338,7 @@ static async requestCertificate(
     if (!formation) {
       throw new AppError(
         404,
-        "Formation introuvable.",
+        translate("formations.notFound", locale),
       );
     }
 
@@ -341,7 +348,7 @@ static async requestCertificate(
     ) {
       throw new AppError(
         403,
-        "Vous ne pouvez gérer que les certificats de vos propres formations.",
+        translate("certificates.ownFormationsOnly", locale),
       );
     }
   }
@@ -355,8 +362,9 @@ static async requestCertificate(
    */
   static async listPendingCertificates(
     reviewer: ReviewerContext,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ) {
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     const role = await prisma.role.findFirst({
       where: {
@@ -371,15 +379,16 @@ static async requestCertificate(
     if (!role) {
       throw new AppError(
         403,
-        "Rôle utilisateur introuvable.",
+        translate("certificates.reviewerRoleNotFound", locale),
       );
     }
+
     if (!["TENANT_ADMIN", "FORMATEUR"].includes(role.name)) {
-  throw new AppError(
-    403,
-    "Vous n'avez pas le rôle nécessaire pour consulter les certificats en attente.",
-  );
-}
+      throw new AppError(
+        403,
+        translate("certificates.reviewerRoleRequiredForPending", locale),
+      );
+    }
 
     return prisma.certificate.findMany({
       where: {
@@ -420,8 +429,9 @@ static async requestCertificate(
   static async approveCertificate(
     reviewer: ReviewerContext,
     certificateId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ) {
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     const certificate = await prisma.certificate.findFirst({
       where: {
@@ -439,13 +449,14 @@ static async requestCertificate(
     if (!certificate) {
       throw new AppError(
         404,
-        "Demande de certificat introuvable.",
+        translate("certificates.requestNotFound", locale),
       );
     }
 
     await this.assertReviewerAccess(
       reviewer,
       certificate.formationId,
+      locale,
     );
 
     if (
@@ -454,7 +465,7 @@ static async requestCertificate(
     ) {
       throw new AppError(
         409,
-        "Cette demande a déjà été traitée.",
+        translate("certificates.requestAlreadyProcessed", locale),
       );
     }
 
@@ -474,7 +485,7 @@ static async requestCertificate(
     if (result.count !== 1) {
       throw new AppError(
         409,
-        "La demande a déjà été traitée par un autre utilisateur.",
+        translate("certificates.requestProcessedByAnotherUser", locale),
       );
     }
 
@@ -492,8 +503,9 @@ static async requestCertificate(
     reviewer: ReviewerContext,
     certificateId: string,
     reason: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ) {
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     const certificate = await prisma.certificate.findFirst({
       where: {
@@ -511,13 +523,14 @@ static async requestCertificate(
     if (!certificate) {
       throw new AppError(
         404,
-        "Demande de certificat introuvable.",
+        translate("certificates.requestNotFound", locale),
       );
     }
 
     await this.assertReviewerAccess(
       reviewer,
       certificate.formationId,
+      locale,
     );
 
     if (
@@ -526,7 +539,7 @@ static async requestCertificate(
     ) {
       throw new AppError(
         409,
-        "Cette demande a déjà été traitée.",
+        translate("certificates.requestAlreadyProcessed", locale),
       );
     }
 
@@ -547,7 +560,7 @@ static async requestCertificate(
     if (result.count !== 1) {
       throw new AppError(
         409,
-        "La demande a déjà été traitée par un autre utilisateur.",
+        translate("certificates.requestProcessedByAnotherUser", locale),
       );
     }
 
@@ -558,7 +571,7 @@ static async requestCertificate(
     });
   }
 
-    /**
+  /**
    * Génère et délivre officiellement un certificat PDF.
    *
    * Le TENANT_ADMIN peut délivrer les certificats de son tenant.
@@ -568,15 +581,16 @@ static async requestCertificate(
   static async issueCertificate(
     reviewer: ReviewerContext,
     certificateId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ) {
     // Vérification du contexte et des droits du validateur.
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     // Une URL publique est indispensable pour générer le QR code.
     if (!certificatePublicBaseUrl) {
       throw new AppError(
         500,
-        "L'URL publique de vérification des certificats n'est pas configurée.",
+        translate("certificates.publicVerificationUrlNotConfigured", locale),
       );
     }
 
@@ -613,27 +627,31 @@ static async requestCertificate(
     });
 
     if (!certificate) {
-      throw new AppError(404, "Certificat introuvable.");
+      throw new AppError(
+        404,
+        translate("certificates.notFound", locale),
+      );
     }
 
     // Vérification des droits sur la formation concernée.
     await this.assertReviewerAccess(
       reviewer,
       certificate.formationId,
+      locale,
     );
 
     // Seuls les certificats approuvés peuvent être délivrés.
     if (certificate.status !== CertificateStatus.APPROVED) {
       throw new AppError(
         409,
-        "Seul un certificat approuvé peut être délivré.",
+        translate("certificates.approvedCertificateOnly", locale),
       );
     }
 
     if (certificate.filePath) {
       throw new AppError(
         409,
-        "Un fichier existe déjà pour ce certificat.",
+        translate("certificates.certificateFileAlreadyExists", locale),
       );
     }
 
@@ -644,16 +662,17 @@ static async requestCertificate(
       `${certificatePublicBaseUrl}/api/certificates/public/verify/` +
       encodeURIComponent(certificate.verificationCode);
 
-    // Génération du PDF contenant les informations du certificat.
-    const pdfBuffer = await CertificatePdfService.generate({
-      learnerName:
-        `${certificate.learner.firstName} ${certificate.learner.lastName}`,
-      formationTitle: certificate.formation.title,
-      tenantName: certificate.tenant.name,
-      verificationCode: certificate.verificationCode,
-      verificationUrl,
-      issuedAt,
-    });
+   // Génération du PDF contenant les informations du certificat.
+const pdfBuffer = await CertificatePdfService.generate({
+  learnerName:
+    `${certificate.learner.firstName} ${certificate.learner.lastName}`,
+  formationTitle: certificate.formation.title,
+  tenantName: certificate.tenant.name,
+  verificationCode: certificate.verificationCode,
+  verificationUrl,
+  issuedAt,
+  locale,
+});
 
     // Clé unique pour éviter les collisions lors de délivrances concurrentes.
     const storageKey =
@@ -694,7 +713,7 @@ static async requestCertificate(
 
       throw new AppError(
         409,
-        "Ce certificat a déjà été délivré ou modifié par un autre utilisateur.",
+        translate("certificates.certificateAlreadyIssuedOrModified", locale),
       );
     }
 
@@ -707,7 +726,7 @@ static async requestCertificate(
     });
   }
 
-    /**
+  /**
    * Télécharge le PDF d'un certificat délivré.
    * Le TENANT_ADMIN peut télécharger les certificats de son tenant.
    * Le FORMATEUR peut télécharger ceux de ses propres formations.
@@ -715,9 +734,10 @@ static async requestCertificate(
   static async downloadCertificate(
     reviewer: ReviewerContext,
     certificateId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<Buffer> {
     // Vérification du contexte et des droits du validateur.
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     // Recherche du certificat dans le tenant du validateur.
     const certificate = await prisma.certificate.findFirst({
@@ -734,27 +754,31 @@ static async requestCertificate(
     });
 
     if (!certificate) {
-      throw new AppError(404, "Certificat introuvable.");
+      throw new AppError(
+        404,
+        translate("certificates.notFound", locale),
+      );
     }
 
     // Vérification des droits sur la formation.
     await this.assertReviewerAccess(
       reviewer,
       certificate.formationId,
+      locale,
     );
 
     // Seuls les certificats délivrés peuvent être téléchargés.
     if (certificate.status !== CertificateStatus.ISSUED) {
       throw new AppError(
         409,
-        "Ce certificat n'est pas disponible au téléchargement.",
+        translate("certificates.certificateNotAvailableForDownload", locale),
       );
     }
 
     if (!certificate.filePath) {
       throw new AppError(
         404,
-        "Le fichier PDF de ce certificat est introuvable.",
+        translate("certificates.certificatePdfNotFound", locale),
       );
     }
 
@@ -762,17 +786,20 @@ static async requestCertificate(
     return certificateStorage.read(certificate.filePath);
   }
 
-
   /**
    * Permet à un apprenant de télécharger son propre certificat.
    */
   static async downloadOwnCertificate(
     user: ReviewerContext,
     certificateId: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ): Promise<Buffer> {
     // Vérification du contexte utilisateur et du tenant.
     if (!user.tenantId || !user.roleId || user.systemRole !== null) {
-      throw new AppError(403, "Accès réservé aux apprenants.");
+      throw new AppError(
+        403,
+        translate("certificates.learnerAccessOnly", locale),
+      );
     }
 
     // Vérification du rôle réel dans le tenant.
@@ -787,7 +814,10 @@ static async requestCertificate(
     });
 
     if (!role || role.name !== "APPRENANT") {
-      throw new AppError(403, "Accès réservé aux apprenants.");
+      throw new AppError(
+        403,
+        translate("certificates.learnerAccessOnly", locale),
+      );
     }
 
     // Recherche exclusive du certificat appartenant à l'apprenant.
@@ -805,28 +835,31 @@ static async requestCertificate(
     });
 
     if (!certificate) {
-      throw new AppError(404, "Certificat introuvable.");
+      throw new AppError(
+        404,
+        translate("certificates.notFound", locale),
+      );
     }
 
     // Seuls les certificats délivrés peuvent être téléchargés.
     if (certificate.status !== CertificateStatus.ISSUED) {
       throw new AppError(
         409,
-        "Ce certificat n'est pas disponible au téléchargement.",
+        translate("certificates.certificateNotAvailableForDownload", locale),
       );
     }
 
     if (!certificate.filePath) {
       throw new AppError(
         404,
-        "Le fichier PDF de ce certificat est introuvable.",
+        translate("certificates.certificatePdfNotFound", locale),
       );
     }
 
     return certificateStorage.read(certificate.filePath);
   }
 
-    /**
+  /**
    * Révoque un certificat déjà délivré.
    * Seul le TENANT_ADMIN du tenant concerné est autorisé.
    */
@@ -834,9 +867,10 @@ static async requestCertificate(
     reviewer: ReviewerContext,
     certificateId: string,
     reason: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
   ) {
     // Vérification du contexte et blocage du SUPER_ADMIN.
-    this.assertTenantReviewer(reviewer);
+    this.assertTenantReviewer(reviewer, locale);
 
     // Vérification du rôle réel dans le tenant.
     const role = await prisma.role.findFirst({
@@ -852,7 +886,7 @@ static async requestCertificate(
     if (!role || role.name !== "TENANT_ADMIN") {
       throw new AppError(
         403,
-        "Seul le TENANT_ADMIN peut révoquer un certificat.",
+        translate("certificates.tenantAdminOnlyCanRevoke", locale),
       );
     }
 
@@ -865,7 +899,7 @@ static async requestCertificate(
     ) {
       throw new AppError(
         400,
-        "Le motif doit contenir entre 5 et 1000 caractères.",
+        translate("certificates.invalidRevocationReasonLength", locale),
       );
     }
 
@@ -885,7 +919,7 @@ static async requestCertificate(
     if (!certificate) {
       throw new AppError(
         404,
-        "Certificat introuvable.",
+        translate("certificates.notFound", locale),
       );
     }
 
@@ -893,7 +927,7 @@ static async requestCertificate(
     if (certificate.status !== CertificateStatus.ISSUED) {
       throw new AppError(
         409,
-        "Seul un certificat délivré peut être révoqué.",
+        translate("certificates.issuedCertificateOnlyCanRevoke", locale),
       );
     }
 
@@ -915,7 +949,7 @@ static async requestCertificate(
     if (result.count !== 1) {
       throw new AppError(
         409,
-        "Ce certificat a déjà été révoqué ou modifié par un autre utilisateur.",
+        translate("certificates.certificateAlreadyRevokedOrModified", locale),
       );
     }
 
@@ -930,12 +964,18 @@ static async requestCertificate(
    * Vérifie publiquement l'authenticité et le statut d'un certificat.
    * Seules les informations nécessaires à la vérification sont exposées.
    */
-  static async verifyCertificate(verificationCode: string) {
+  static async verifyCertificate(
+    verificationCode: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ) {
     // Normalisation du code reçu depuis le QR code ou l'URL.
     const normalizedCode = verificationCode.trim();
 
     if (!normalizedCode) {
-      throw new AppError(400, "Code de vérification invalide.");
+      throw new AppError(
+        400,
+        translate("certificates.invalidVerificationCode", locale),
+      );
     }
 
     // Recherche du certificat à partir de son code unique.
@@ -964,7 +1004,10 @@ static async requestCertificate(
 
     // Refus si aucun certificat ne correspond au code fourni.
     if (!certificate) {
-      throw new AppError(404, "Certificat introuvable.");
+      throw new AppError(
+        404,
+        translate("certificates.notFound", locale),
+      );
     }
 
     // Seul un certificat effectivement délivré est considéré comme valide.
@@ -981,5 +1024,4 @@ static async requestCertificate(
       learner: certificate.learner,
     };
   }
-
 }

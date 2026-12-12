@@ -60,11 +60,11 @@ describe("Public Certificate Controller", () => {
       next,
     );
 
-    expect(mocks.verifyCertificate).toHaveBeenCalledWith("CERT-123");
+    expect(mocks.verifyCertificate).toHaveBeenCalledWith("CERT-123", "fr");
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       success: true,
-      message: "Certificat authentique et valide.",
+      message: "Certificat vérifié avec succès.",
       data: result,
     });
     expect(next).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("Public Certificate Controller", () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       success: true,
-      message: "Ce certificat n'est pas valide.",
+      message: "Ce certificat est invalide.",
       data: result,
     });
   });

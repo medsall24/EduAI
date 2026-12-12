@@ -291,12 +291,73 @@ progress: {
   attemptAlreadySubmitted: "This quiz attempt has already been submitted.",
 },
 
-  certificates: {
-    notFound: "Certificate not found.",
-    generated: "Certificate generated successfully.",
-    invalid: "This certificate is invalid.",
-    verified: "Certificate verified successfully.",
-  },
+certificates: {
+  // Existing translations
+  notFound: "Certificate not found.",
+  generated: "Certificate generated successfully.",
+  invalid: "This certificate is invalid.",
+  verified: "Certificate verified successfully.",
+
+  // Validation
+  invalidCertificateId: "Invalid certificate ID.",
+  invalidFormationId: "Invalid formation ID.",
+  reasonTooShort: "The reason must contain at least 5 characters.",
+  reasonTooLong: "The reason must not exceed 1000 characters.",
+
+  // Controller
+  userTenantContextMissing: "User or tenant context is missing.",
+  authenticationRequired: "Authentication required.",
+  eligibilityChecked: "Eligibility check completed.",
+  requestCreated: "Certificate request created and awaiting validation.",
+  pendingRequestsRetrieved: "Pending requests retrieved.",
+  requestApproved: "Certificate request approved.",
+  requestRejected: "Certificate request rejected.",
+  certificateRevoked: "Certificate successfully revoked.",
+  certificateIssued: "Certificate successfully generated and issued.",
+  invalidRejectionReason: "The rejection reason is invalid or missing.",
+  invalidRevocationReason: "The revocation reason is invalid or missing.",
+
+  // Eligibility
+  enrollmentNotCompleted: "Enrollment in this formation is not completed.",
+  mandatoryLessonsIncomplete: "Some mandatory lessons in this formation have not been completed.",
+  mandatoryQuizzesNotPassed: "Some mandatory quizzes have not yet been passed.",
+  noMandatoryLessonsFound: "No active mandatory lessons were found for this formation.",
+
+  // Certificate requests
+  requestAlreadyExists: "A certificate request is already pending or a certificate has already been issued.",
+  requestNotFound: "Certificate request not found.",
+  requestAlreadyProcessed: "This request has already been processed.",
+  requestProcessedByAnotherUser: "The request has already been processed by another user.",
+
+  // Permissions and roles
+  superAdminCannotManageValidation: "The SUPER_ADMIN cannot manage certificate validations.",
+  tenantOrRoleContextMissing: "Tenant or role context is missing.",
+  reviewerRoleNotFound: "User role not found.",
+  reviewerRoleRequired: "You do not have the required role to manage certificates.",
+  reviewerRoleRequiredForPending: "You do not have the required role to view pending certificates.",
+  ownFormationsOnly: "You can only manage certificates for your own formations.",
+  learnerAccessOnly: "Access is restricted to learners.",
+  tenantAdminOnlyCanRevoke: "Only the TENANT_ADMIN can revoke a certificate.",
+
+  // Generation and issuance
+  publicVerificationUrlNotConfigured: "The public certificate verification URL is not configured.",
+  approvedCertificateOnly: "Only an approved certificate can be issued.",
+  certificateFileAlreadyExists: "A file already exists for this certificate.",
+  certificateAlreadyIssuedOrModified: "This certificate has already been issued or modified by another user.",
+
+  // Download
+  certificateNotAvailableForDownload: "This certificate is not available for download.",
+  certificatePdfNotFound: "The PDF file for this certificate could not be found.",
+
+  // Revocation
+  invalidRevocationReasonLength: "The reason must contain between 5 and 1000 characters.",
+  issuedCertificateOnlyCanRevoke: "Only an issued certificate can be revoked.",
+  certificateAlreadyRevokedOrModified: "This certificate has already been revoked or modified by another user.",
+
+  // Public verification
+  invalidVerificationCode: "Invalid verification code.",
+},
+
 
   subscriptions: {
     notFound: "Subscription not found.",

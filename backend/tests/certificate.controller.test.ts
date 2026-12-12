@@ -72,6 +72,7 @@ function createResponse() {
     json: ReturnType<typeof vi.fn>;
   };
 }
+
 function createRequest(options?: {
   params?: Record<string, string>;
   body?: unknown;
@@ -127,6 +128,7 @@ describe("Certificate Controllers", () => {
         tenantId,
         userId,
         formationId,
+        "fr",
       );
 
       expect(res.status).toHaveBeenCalledWith(200);
@@ -223,6 +225,7 @@ describe("Certificate Controllers", () => {
         tenantId,
         userId,
         formationId,
+        "fr",
       );
 
       expect(res.status).toHaveBeenCalledWith(201);
@@ -304,7 +307,7 @@ describe("Certificate Controllers", () => {
 
       await listPendingCertificatesController(req, res, next);
 
-      expect(mocks.listPendingCertificates).toHaveBeenCalledWith(user);
+      expect(mocks.listPendingCertificates).toHaveBeenCalledWith(user, "fr");
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
@@ -367,6 +370,7 @@ describe("Certificate Controllers", () => {
       expect(mocks.approveCertificate).toHaveBeenCalledWith(
         user,
         certificateId,
+        "fr",
       );
 
       expect(res.status).toHaveBeenCalledWith(200);
@@ -456,6 +460,7 @@ describe("Certificate Controllers", () => {
         user,
         certificateId,
         reason,
+        "fr",
       );
 
       expect(res.status).toHaveBeenCalledWith(200);
@@ -576,6 +581,7 @@ describe("Certificate Controllers", () => {
         user,
         certificateId,
         "Motif suffisamment détaillé",
+        "fr",
       );
     });
 
@@ -600,171 +606,172 @@ describe("Certificate Controllers", () => {
   });
 
   describe("downloadCertificateController", () => {
-  it("should return the PDF as an attachment", async () => {
-    const pdfBuffer = Buffer.from("%PDF-1.4 test");
+    it("should return the PDF as an attachment", async () => {
+      const pdfBuffer = Buffer.from("%PDF-1.4 test");
 
-    mocks.downloadCertificate.mockResolvedValue(pdfBuffer);
+      mocks.downloadCertificate.mockResolvedValue(pdfBuffer);
 
-    const response = createResponse();
-    const setHeader = vi.fn().mockReturnThis();
-    const send = vi.fn().mockReturnThis();
+      const response = createResponse();
+      const setHeader = vi.fn().mockReturnThis();
+      const send = vi.fn().mockReturnThis();
 
-    Object.assign(response, { setHeader, send });
+      Object.assign(response, { setHeader, send });
 
-    await downloadCertificateController(
-      createRequest({
-        params: { certificateId },
-      }),
-      response,
-      next,
-    );
+      await downloadCertificateController(
+        createRequest({
+          params: { certificateId },
+        }),
+        response,
+        next,
+      );
 
-    expect(mocks.downloadCertificate).toHaveBeenCalledWith(
-      user,
-      certificateId,
-    );
-    expect(response.status).toHaveBeenCalledWith(200);
-    expect(setHeader).toHaveBeenCalledWith(
-      "Content-Type",
-      "application/pdf",
-    );
-    expect(setHeader).toHaveBeenCalledWith(
-      "Content-Disposition",
-      `attachment; filename="certificat-${certificateId}.pdf"`,
-    );
-    expect(send).toHaveBeenCalledWith(pdfBuffer);
-    expect(next).not.toHaveBeenCalled();
+      expect(mocks.downloadCertificate).toHaveBeenCalledWith(
+        user,
+        certificateId,
+        "fr",
+      );
+      expect(response.status).toHaveBeenCalledWith(200);
+      expect(setHeader).toHaveBeenCalledWith(
+        "Content-Type",
+        "application/pdf",
+      );
+      expect(setHeader).toHaveBeenCalledWith(
+        "Content-Disposition",
+        `attachment; filename="certificat-${certificateId}.pdf"`,
+      );
+      expect(send).toHaveBeenCalledWith(pdfBuffer);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should reject an unauthenticated request", async () => {
+      await downloadCertificateController(
+        createRequest({
+          params: { certificateId },
+          user: undefined,
+        }),
+        res,
+        next,
+      );
+
+      expect(mocks.downloadCertificate).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 401 }),
+      );
+    });
+
+    it("should reject an invalid certificate ID", async () => {
+      await downloadCertificateController(
+        createRequest({
+          params: { certificateId: "invalid-id" },
+        }),
+        res,
+        next,
+      );
+
+      expect(mocks.downloadCertificate).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 400 }),
+      );
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Certificate unavailable");
+      mocks.downloadCertificate.mockRejectedValue(error);
+
+      await downloadCertificateController(
+        createRequest({
+          params: { certificateId },
+        }),
+        res,
+        next,
+      );
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
   });
 
-  it("should reject an unauthenticated request", async () => {
-    await downloadCertificateController(
-      createRequest({
-        params: { certificateId },
-        user: undefined,
-      }),
-      res,
-      next,
-    );
+  describe("downloadOwnCertificateController", () => {
+    it("should return the learner's PDF as an attachment", async () => {
+      const pdfBuffer = Buffer.from("%PDF-1.4 test");
+      mocks.downloadOwnCertificate.mockResolvedValue(pdfBuffer);
 
-    expect(mocks.downloadCertificate).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 401 }),
-    );
+      const response = createResponse();
+      const setHeader = vi.fn().mockReturnThis();
+      const send = vi.fn().mockReturnThis();
+
+      Object.assign(response, { setHeader, send });
+
+      await downloadOwnCertificateController(
+        createRequest({ params: { certificateId } }),
+        response,
+        next,
+      );
+
+      expect(mocks.downloadOwnCertificate).toHaveBeenCalledWith(
+        user,
+        certificateId,
+        "fr",
+      );
+
+      expect(response.status).toHaveBeenCalledWith(200);
+      expect(setHeader).toHaveBeenCalledWith(
+        "Content-Type",
+        "application/pdf",
+      );
+      expect(setHeader).toHaveBeenCalledWith(
+        "Content-Disposition",
+        `attachment; filename="certificat-${certificateId}.pdf"`,
+      );
+      expect(setHeader).toHaveBeenCalledWith(
+        "Content-Length",
+        pdfBuffer.length,
+      );
+      expect(send).toHaveBeenCalledWith(pdfBuffer);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it("should reject an unauthenticated request", async () => {
+      await downloadOwnCertificateController(
+        createRequest({
+          params: { certificateId },
+          user: undefined,
+        }),
+        res,
+        next,
+      );
+
+      expect(mocks.downloadOwnCertificate).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 401 }),
+      );
+    });
+
+    it("should reject an invalid certificate ID", async () => {
+      await downloadOwnCertificateController(
+        createRequest({
+          params: { certificateId: "invalid-id" },
+        }),
+        res,
+        next,
+      );
+
+      expect(mocks.downloadOwnCertificate).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 400 }),
+      );
+    });
+
+    it("should forward service errors to the error handler", async () => {
+      const error = new Error("Certificate unavailable");
+      mocks.downloadOwnCertificate.mockRejectedValue(error);
+
+      await downloadOwnCertificateController(
+        createRequest({ params: { certificateId } }),
+        res,
+        next,
+      );
+
+      expect(next).toHaveBeenCalledWith(error);
+    });
   });
-
-  it("should reject an invalid certificate ID", async () => {
-    await downloadCertificateController(
-      createRequest({
-        params: { certificateId: "invalid-id" },
-      }),
-      res,
-      next,
-    );
-
-    expect(mocks.downloadCertificate).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 400 }),
-    );
-  });
-
-  it("should forward service errors to the error handler", async () => {
-    const error = new Error("Certificate unavailable");
-    mocks.downloadCertificate.mockRejectedValue(error);
-
-    await downloadCertificateController(
-      createRequest({
-        params: { certificateId },
-      }),
-      res,
-      next,
-    );
-
-    expect(next).toHaveBeenCalledWith(error);
-  });
-});
-
-describe("downloadOwnCertificateController", () => {
-  it("should return the learner's PDF as an attachment", async () => {
-    const pdfBuffer = Buffer.from("%PDF-1.4 test");
-    mocks.downloadOwnCertificate.mockResolvedValue(pdfBuffer);
-
-    const response = createResponse();
-    const setHeader = vi.fn().mockReturnThis();
-    const send = vi.fn().mockReturnThis();
-
-    Object.assign(response, { setHeader, send });
-
-    await downloadOwnCertificateController(
-      createRequest({ params: { certificateId } }),
-      response,
-      next,
-    );
-
-    expect(mocks.downloadOwnCertificate).toHaveBeenCalledWith(
-      user,
-      certificateId,
-    );
-
-    expect(response.status).toHaveBeenCalledWith(200);
-    expect(setHeader).toHaveBeenCalledWith(
-      "Content-Type",
-      "application/pdf",
-    );
-    expect(setHeader).toHaveBeenCalledWith(
-      "Content-Disposition",
-      `attachment; filename="certificat-${certificateId}.pdf"`,
-    );
-    expect(setHeader).toHaveBeenCalledWith(
-      "Content-Length",
-      pdfBuffer.length,
-    );
-    expect(send).toHaveBeenCalledWith(pdfBuffer);
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("should reject an unauthenticated request", async () => {
-    await downloadOwnCertificateController(
-      createRequest({
-        params: { certificateId },
-        user: undefined,
-      }),
-      res,
-      next,
-    );
-
-    expect(mocks.downloadOwnCertificate).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 401 }),
-    );
-  });
-
-  it("should reject an invalid certificate ID", async () => {
-    await downloadOwnCertificateController(
-      createRequest({
-        params: { certificateId: "invalid-id" },
-      }),
-      res,
-      next,
-    );
-
-    expect(mocks.downloadOwnCertificate).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 400 }),
-    );
-  });
-
-  it("should forward service errors to the error handler", async () => {
-    const error = new Error("Certificate unavailable");
-    mocks.downloadOwnCertificate.mockRejectedValue(error);
-
-    await downloadOwnCertificateController(
-      createRequest({ params: { certificateId } }),
-      res,
-      next,
-    );
-
-    expect(next).toHaveBeenCalledWith(error);
-  });
-});
-
 });

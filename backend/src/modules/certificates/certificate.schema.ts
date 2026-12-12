@@ -1,39 +1,51 @@
 
 import { z } from "zod";
+import { translate } from "../i18n/i18n.service.js";
+import { DEFAULT_LOCALE, type SupportedLocale } from "../i18n/i18n.types.js";
 
 /**
- * Validation de l'identifiant d'un certificat.
+ * Schémas de validation internationalisés.
+ * La langue est fournie par le contrôleur.
  */
-export const certificateIdSchema = z.object({
-  certificateId: z.string().uuid("Identifiant de certificat invalide."),
-});
 
-/**
- * Validation de l'identifiant d'une formation.
- */
-export const formationIdSchema = z.object({
-  formationId: z.string().uuid("Identifiant de formation invalide."),
-});
+export function getCertificateIdSchema(locale: SupportedLocale = DEFAULT_LOCALE) {
+  return z.object({
+    certificateId: z.string().uuid(
+      translate("certificates.invalidCertificateId", locale),
+    ),
+  });
+}
 
-/**
- * Validation du motif obligatoire lors du refus
- * d'une demande de certificat.
- */
-export const rejectCertificateSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(5, "Le motif doit contenir au moins 5 caractères.")
-    .max(1000, "Le motif ne doit pas dépasser 1000 caractères."),
-});
-/**
- * Validation du motif obligatoire lors de la révocation
- * d'un certificat.
- */
-export const revokeCertificateSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(5, "Le motif doit contenir au moins 5 caractères.")
-    .max(1000, "Le motif ne doit pas dépasser 1000 caractères."),
-});
+export function getFormationIdSchema(locale: SupportedLocale = DEFAULT_LOCALE) {
+  return z.object({
+    formationId: z.string().uuid(
+      translate("certificates.invalidFormationId", locale),
+    ),
+  });
+}
+
+export function getRejectCertificateSchema(locale: SupportedLocale = DEFAULT_LOCALE) {
+  return z.object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, translate("certificates.reasonTooShort", locale))
+      .max(1000, translate("certificates.reasonTooLong", locale)),
+  });
+}
+
+export function getRevokeCertificateSchema(locale: SupportedLocale = DEFAULT_LOCALE) {
+  return z.object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, translate("certificates.reasonTooShort", locale))
+      .max(1000, translate("certificates.reasonTooLong", locale)),
+  });
+}
+
+// Schémas par défaut conservés pour compatibilité avec les imports existants.
+export const certificateIdSchema = getCertificateIdSchema();
+export const formationIdSchema = getFormationIdSchema();
+export const rejectCertificateSchema = getRejectCertificateSchema();
+export const revokeCertificateSchema = getRevokeCertificateSchema();

@@ -292,12 +292,72 @@ export const fr: TranslationDictionary = {
   attemptAlreadySubmitted: "Cette tentative de quiz a déjà été soumise.",
 },
 
-  certificates: {
-    notFound: "Certificat introuvable.",
-    generated: "Certificat généré avec succès.",
-    invalid: "Ce certificat est invalide.",
-    verified: "Certificat vérifié avec succès.",
-  },
+certificates: {
+  // Traductions existantes
+  notFound: "Certificat introuvable.",
+  generated: "Certificat généré avec succès.",
+  invalid: "Ce certificat est invalide.",
+  verified: "Certificat vérifié avec succès.",
+
+  // Validation
+  invalidCertificateId: "Identifiant de certificat invalide.",
+  invalidFormationId: "Identifiant de formation invalide.",
+  reasonTooShort: "Le motif doit contenir au moins 5 caractères.",
+  reasonTooLong: "Le motif ne doit pas dépasser 1000 caractères.",
+
+  // Contrôleur
+  userTenantContextMissing: "Contexte utilisateur ou tenant manquant.",
+  authenticationRequired: "Authentification requise.",
+  eligibilityChecked: "Vérification de l'éligibilité effectuée.",
+  requestCreated: "Demande de certificat créée et en attente de validation.",
+  pendingRequestsRetrieved: "Demandes en attente récupérées.",
+  requestApproved: "Demande de certificat approuvée.",
+  requestRejected: "Demande de certificat refusée.",
+  certificateRevoked: "Certificat révoqué avec succès.",
+  certificateIssued: "Certificat généré et délivré avec succès.",
+  invalidRejectionReason: "Le motif de refus est invalide ou manquant.",
+  invalidRevocationReason: "Le motif de révocation est invalide ou manquant.",
+
+  // Éligibilité
+  enrollmentNotCompleted: "L'inscription à cette formation n'est pas terminée.",
+  mandatoryLessonsIncomplete: "Certaines leçons obligatoires de la formation ne sont pas terminées.",
+  mandatoryQuizzesNotPassed: "Certains quiz obligatoires n'ont pas encore été réussis.",
+  noMandatoryLessonsFound: "Aucune leçon obligatoire active n'a été trouvée pour cette formation.",
+
+  // Demandes de certificats
+  requestAlreadyExists: "Une demande de certificat est déjà en cours ou un certificat a déjà été délivré.",
+  requestNotFound: "Demande de certificat introuvable.",
+  requestAlreadyProcessed: "Cette demande a déjà été traitée.",
+  requestProcessedByAnotherUser: "La demande a déjà été traitée par un autre utilisateur.",
+
+  // Permissions et rôles
+  superAdminCannotManageValidation: "Le SUPER_ADMIN ne peut pas gérer les validations de certificats.",
+  tenantOrRoleContextMissing: "Contexte tenant ou rôle manquant.",
+  reviewerRoleNotFound: "Rôle utilisateur introuvable.",
+  reviewerRoleRequired: "Vous n'avez pas le rôle nécessaire pour gérer les certificats.",
+  reviewerRoleRequiredForPending: "Vous n'avez pas le rôle nécessaire pour consulter les certificats en attente.",
+  ownFormationsOnly: "Vous ne pouvez gérer que les certificats de vos propres formations.",
+  learnerAccessOnly: "Accès réservé aux apprenants.",
+  tenantAdminOnlyCanRevoke: "Seul le TENANT_ADMIN peut révoquer un certificat.",
+
+  // Génération et délivrance
+  publicVerificationUrlNotConfigured: "L'URL publique de vérification des certificats n'est pas configurée.",
+  approvedCertificateOnly: "Seul un certificat approuvé peut être délivré.",
+  certificateFileAlreadyExists: "Un fichier existe déjà pour ce certificat.",
+  certificateAlreadyIssuedOrModified: "Ce certificat a déjà été délivré ou modifié par un autre utilisateur.",
+
+  // Téléchargement
+  certificateNotAvailableForDownload: "Ce certificat n'est pas disponible au téléchargement.",
+  certificatePdfNotFound: "Le fichier PDF de ce certificat est introuvable.",
+
+  // Révocation
+  invalidRevocationReasonLength: "Le motif doit contenir entre 5 et 1000 caractères.",
+  issuedCertificateOnlyCanRevoke: "Seul un certificat délivré peut être révoqué.",
+  certificateAlreadyRevokedOrModified: "Ce certificat a déjà été révoqué ou modifié par un autre utilisateur.",
+
+  // Vérification publique
+  invalidVerificationCode: "Code de vérification invalide.",
+},
 
   subscriptions: {
     notFound: "Abonnement introuvable.",

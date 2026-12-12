@@ -1,4 +1,3 @@
-
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response, NextFunction } from "express";
 
@@ -77,6 +76,7 @@ describe("revokeCertificateController", () => {
       user,
       certificateId,
       "Fraude constatée",
+      "fr",
     );
 
     expect(res.status).toHaveBeenCalledWith(200);
@@ -171,6 +171,7 @@ describe("revokeCertificateController", () => {
       user,
       certificateId,
       "Fraude constatée",
+      "fr",
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
