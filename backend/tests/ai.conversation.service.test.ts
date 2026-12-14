@@ -19,7 +19,6 @@ const {
   getActiveAIConfig: vi.fn(),
 }));
 
-
 vi.mock("../src/config/prisma.js", () => ({
   prisma: {
     aIConversation: {
@@ -39,7 +38,6 @@ vi.mock("../src/config/prisma.js", () => ({
   },
 }));
 
-
 vi.mock("../src/modules/ai/ai.service.js", () => ({
   askAI,
 }));
@@ -52,6 +50,7 @@ vi.mock("../src/config/ai.config.js", () => ({
 }));
 
 import { sendMessage } from "../src/modules/ai/ai.conversation.service.js";
+import { translate } from "../src/modules/i18n/i18n.service.js";
 
 const context = {
   userId: "33333333-3333-4333-8333-333333333333",
@@ -104,7 +103,7 @@ describe("AI conversation service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 502,
-      message: "AI provider request failed",
+      message: translate("ai.errors.providerRequestFailed"),
     });
 
     expect(conversationFindFirst).toHaveBeenCalledOnce();
@@ -122,7 +121,6 @@ describe("AI conversation service", () => {
     expect(conversationUpdate).not.toHaveBeenCalled();
   });
 
-
   it("conserve l'erreur contrôlée si la journalisation de l'échec échoue", async () => {
     usageCreate.mockRejectedValueOnce(
       new Error("Erreur de base de données simulée"),
@@ -134,139 +132,129 @@ describe("AI conversation service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 502,
-      message: "AI provider request failed",
+      message: translate("ai.errors.providerRequestFailed"),
     });
 
     expect(usageCreate).toHaveBeenCalledOnce();
     expect(conversationUpdate).not.toHaveBeenCalled();
   });
 
+  it("renvoie une erreur contrôlée si la configuration IA est invalide", async () => {
+    getActiveAIConfig.mockImplementationOnce(() => {
+      throw new Error(
+        "Missing required environment variable: GEMINI_API_KEY",
+      );
+    });
 
-it("renvoie une erreur contrôlée si la configuration IA est invalide", async () => {
-  getActiveAIConfig.mockImplementationOnce(() => {
-    throw new Error("Missing required environment variable: GEMINI_API_KEY");
+    await expect(
+      sendMessage(context, conversationId, {
+        content: "Explique les variables en programmation.",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 502,
+      message: translate("ai.errors.providerRequestFailed"),
+    });
+
+    expect(askAI).not.toHaveBeenCalled();
+
+    expect(usageCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenantId: context.tenantId,
+        userId: context.userId,
+        status: "ERROR",
+      }),
+    });
   });
 
-  await expect(
-    sendMessage(context, conversationId, {
-      content: "Explique les variables en programmation.",
-    }),
-  ).rejects.toMatchObject({
-    statusCode: 502,
-    message: "AI provider request failed",
-  });
-
-  expect(askAI).not.toHaveBeenCalled();
-  expect(usageCreate).toHaveBeenCalledWith({
-    data: expect.objectContaining({
-      tenantId: context.tenantId,
-      userId: context.userId,
-      status: "ERROR",
-    }),
-  });
-});
-
-
-it("enregistre la réponse IA et l'utilisation en cas de succès", async () => {
-  const assistantMessage = {
-    id: "assistant-message-test",
-    role: "ASSISTANT",
-    content: "Une variable stocke une valeur en mémoire.",
-    provider: "GEMINI",
-    model: "test-model",
-    createdAt: new Date(),
-  };
-
-  messageCreate
-    .mockResolvedValueOnce({
-      id: "message-test",
-      role: "USER",
-      content: "Explique les variables en programmation.",
+  it("enregistre la réponse IA et l'utilisation en cas de succès", async () => {
+    const assistantMessage = {
+      id: "assistant-message-test",
+      role: "ASSISTANT",
+      content: "Une variable stocke une valeur en mémoire.",
+      provider: "GEMINI",
+      model: "test-model",
       createdAt: new Date(),
-    })
-    .mockResolvedValueOnce(assistantMessage);
+    };
 
-  askAI.mockResolvedValueOnce({
-  success: true,
-  provider: "gemini",
-  model: "test-model",
-  content: "Une variable stocke une valeur en mémoire.",
-  inputTokens: 120,
-  outputTokens: 45,
-});
+    messageCreate
+      .mockResolvedValueOnce({
+        id: "message-test",
+        role: "USER",
+        content: "Explique les variables en programmation.",
+        createdAt: new Date(),
+      })
+      .mockResolvedValueOnce(assistantMessage);
 
-  usageCreate.mockResolvedValueOnce({ id: "usage-test" });
-  conversationUpdate.mockResolvedValueOnce({
-    id: conversationId,
-    title: "Explique les variables en programmation.",
+    askAI.mockResolvedValueOnce({
+      success: true,
+      provider: "gemini",
+      model: "test-model",
+      content: "Une variable stocke une valeur en mémoire.",
+      inputTokens: 120,
+      outputTokens: 45,
+    });
+
+    usageCreate.mockResolvedValueOnce({ id: "usage-test" });
+
+    conversationUpdate.mockResolvedValueOnce({
+      id: conversationId,
+      title: "Explique les variables en programmation.",
+    });
+
+    const result = await sendMessage(context, conversationId, {
+      content: "Explique les variables en programmation.",
+    });
+
+    expect(result.conversationId).toBe(conversationId);
+    expect(result.assistantMessage).toEqual(assistantMessage);
+    expect(result.usage.provider).toBe("gemini");
+    expect(result.usage.model).toBe("test-model");
+
+    expect(usageCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenantId: context.tenantId,
+        userId: context.userId,
+        status: "SUCCESS",
+        model: "test-model",
+        inputTokens: 120,
+        outputTokens: 45,
+      }),
+    });
+
+    expect(conversationUpdate).toHaveBeenCalledOnce();
   });
 
-  const result = await sendMessage(context, conversationId, {
-    content: "Explique les variables en programmation.",
+  it("refuse d'envoyer un message si la conversation est inaccessible", async () => {
+    conversationFindFirst.mockResolvedValueOnce(null);
+
+    await expect(
+      sendMessage(context, conversationId, {
+        content: "Question privée",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      message: translate("ai.errors.conversationNotFound"),
+    });
+
+    expect(messageCreate).not.toHaveBeenCalled();
+    expect(askAI).not.toHaveBeenCalled();
+    expect(usageCreate).not.toHaveBeenCalled();
   });
-
-  expect(result.conversationId).toBe(conversationId);
-  expect(result.assistantMessage).toEqual(assistantMessage);
-  expect(result.usage.provider).toBe("gemini");
-  expect(result.usage.model).toBe("test-model");
-
-  expect(usageCreate).toHaveBeenCalledWith({
-  data: expect.objectContaining({
-    tenantId: context.tenantId,
-    userId: context.userId,
-    status: "SUCCESS",
-    model: "test-model",
-    inputTokens: 120,
-    outputTokens: 45,
-  }),
-});
-
-  expect(conversationUpdate).toHaveBeenCalledOnce();
-});
-
-
-
-it("refuse d'envoyer un message si la conversation est inaccessible", async () => {
-  conversationFindFirst.mockResolvedValueOnce(null);
-
-  await expect(
-    sendMessage(context, conversationId, {
-      content: "Question privée",
-    }),
-  ).rejects.toMatchObject({
-    statusCode: 404,
-    message: "Conversation not found",
-  });
-
-  expect(messageCreate).not.toHaveBeenCalled();
-  expect(askAI).not.toHaveBeenCalled();
-  expect(usageCreate).not.toHaveBeenCalled();
-});
-
 
   it("ne transforme pas une erreur de chargement de l'historique en erreur IA", async () => {
-    // Simule une erreur PostgreSQL lors du chargement de l'historique.
     const databaseError = new Error("Erreur PostgreSQL simulée");
+
     messageFindMany.mockRejectedValueOnce(databaseError);
 
-    // Vérifie que le service laisse remonter l'erreur de base de données.
     await expect(
       sendMessage(context, conversationId, {
         content: "Explique les variables en programmation.",
       }),
     ).rejects.toBe(databaseError);
 
-    // Le fournisseur IA ne doit pas être appelé.
     expect(askAI).not.toHaveBeenCalled();
-
-    // Aucune utilisation IA ne doit être enregistrée comme un échec fournisseur.
     expect(usageCreate).not.toHaveBeenCalled();
-
-    // Aucune réponse assistant ne doit être enregistrée.
     expect(messageCreate).toHaveBeenCalledOnce();
-
-    // La conversation ne doit pas être actualisée.
     expect(conversationUpdate).not.toHaveBeenCalled();
   });
-
 });

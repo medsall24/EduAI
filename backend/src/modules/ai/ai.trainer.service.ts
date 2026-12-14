@@ -3,17 +3,24 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import type { AuthUser } from "../../types/auth.types.js";
 import { askAI } from "./ai.service.js";
+
 import {
-  generateTrainerContentSchema,
-  listTrainerDraftsSchema,
-  trainerDraftIdSchema,
-  updateTrainerDraftSchema,
-  reviewTrainerDraftSchema,
+  getGenerateTrainerContentSchema,
+  getListTrainerDraftsSchema,
+  getTrainerDraftIdSchema,
+  getUpdateTrainerDraftSchema,
+  getReviewTrainerDraftSchema,
   type GenerateTrainerContentInput,
   type ListTrainerDraftsInput,
   type UpdateTrainerDraftInput,
   type ReviewTrainerDraftInput,
 } from "./ai.trainer.schema.js";
+
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 // Contexte métier utilisé par les opérations d'assistance aux formateurs.
 interface AITrainerContext {
@@ -23,9 +30,15 @@ interface AITrainerContext {
   systemRole: "SUPER_ADMIN" | null;
 }
 
+// Raccourci pour les traductions du module AI.
+function t(key: string, locale: SupportedLocale): string {
+  return translate(key, locale);
+}
+
 // Vérifie que l'utilisateur possède un contexte tenant valide.
 function ensureTenantContext(
   context: AITrainerContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): asserts context is AITrainerContext & {
   tenantId: string;
   roleId: string;
@@ -37,7 +50,7 @@ function ensureTenantContext(
   ) {
     throw new AppError(
       403,
-      "Cette fonctionnalité est réservée aux formateurs d'un établissement.",
+      t("ai.trainer.errors.tenantContextRequired", locale),
     );
   }
 }
@@ -45,8 +58,9 @@ function ensureTenantContext(
 // Vérifie le rôle réel de l'utilisateur dans la base de données.
 async function ensureFormateur(
   context: AITrainerContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
-  ensureTenantContext(context);
+  ensureTenantContext(context, locale);
 
   const user = await prisma.user.findFirst({
     where: {
@@ -68,7 +82,7 @@ async function ensureFormateur(
   if (!user) {
     throw new AppError(
       403,
-      "Accès réservé aux formateurs actifs.",
+      t("ai.trainer.errors.activeTrainerRequired", locale),
     );
   }
 }
@@ -77,8 +91,9 @@ async function ensureFormateur(
 async function ensureFormationOwnership(
   context: AITrainerContext,
   formationId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
-  ensureTenantContext(context);
+  ensureTenantContext(context, locale);
 
   const formation = await prisma.formation.findFirst({
     where: {
@@ -94,7 +109,7 @@ async function ensureFormationOwnership(
   if (!formation) {
     throw new AppError(
       404,
-      "Formation introuvable ou inaccessible.",
+      t("ai.trainer.errors.formationNotFound", locale),
     );
   }
 }
@@ -104,8 +119,9 @@ async function ensureLessonOwnership(
   context: AITrainerContext,
   formationId: string,
   lessonId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
-  ensureTenantContext(context);
+  ensureTenantContext(context, locale);
 
   const lesson = await prisma.lesson.findFirst({
     where: {
@@ -127,7 +143,7 @@ async function ensureLessonOwnership(
   if (!lesson) {
     throw new AppError(
       404,
-      "Leçon introuvable ou inaccessible dans cette formation.",
+      t("ai.trainer.errors.lessonNotFound", locale),
     );
   }
 }
@@ -143,7 +159,6 @@ export function getAITrainerContext(
     systemRole: authUser.systemRole,
   };
 }
-
 
 type GeneratedQuizOption = {
   text: string;
@@ -181,11 +196,13 @@ type GeneratedTrainerContent =
       conclusion: string;
     };
 
-// Construit les instructions adaptées au contenu demandé.
+// Construit les instructions adaptées à la langue demandée.
 function buildTrainerPrompt(
   input: GenerateTrainerContentInput,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): string {
-  const common = `
+  const languageInstruction: Record<SupportedLocale, string> = {
+    fr: `
 Tu es un assistant pédagogique professionnel intégré à EDUAI.
 Tu aides les formateurs à préparer des contenus pédagogiques de qualité.
 
@@ -193,10 +210,37 @@ Consignes obligatoires :
 - Réponds exclusivement en français.
 - Respecte le niveau de difficulté demandé : ${input.difficulty}.
 - Utilise des explications pédagogiques précises.
-- Ne produis aucune information inventée présentée comme un fait certain.
+- Ne présente aucune information inventée comme un fait certain.
 - Retourne uniquement un objet JSON valide.
 - N'utilise aucun bloc Markdown ni balise de code.
-`;
+`,
+    en: `
+You are a professional educational assistant integrated into EDUAI.
+You help trainers prepare high-quality educational content.
+
+Mandatory instructions:
+- Respond exclusively in English.
+- Respect the requested difficulty level: ${input.difficulty}.
+- Use clear and accurate educational explanations.
+- Do not present invented information as established facts.
+- Return only a valid JSON object.
+- Do not use Markdown blocks or code fences.
+`,
+    ar: `
+أنت مساعد تربوي محترف مدمج في منصة EDUAI.
+تساعد المدربين على إعداد محتوى تعليمي عالي الجودة.
+
+التعليمات الإلزامية:
+- أجب باللغة العربية فقط.
+- احترم مستوى الصعوبة المطلوب: ${input.difficulty}.
+- استخدم شروحات تعليمية واضحة ودقيقة.
+- لا تقدم معلومات مختلقة على أنها حقائق مؤكدة.
+- أعد كائن JSON صالحًا فقط.
+- لا تستخدم تنسيق Markdown أو كتل التعليمات البرمجية.
+`,
+  };
+
+  const common = languageInstruction[locale];
 
   if (input.type === "QUIZ") {
     return `${common}
@@ -230,6 +274,8 @@ Règles :
 - TRUE_FALSE doit avoir exactement deux propositions et une réponse correcte.
 - Les points doivent être des nombres positifs.
 - Les explications doivent justifier la réponse correcte.
+- Les noms des propriétés JSON et les valeurs techniques des types doivent rester exactement identiques à ceux du format demandé.
+- Le contenu pédagogique doit être rédigé dans la langue demandée.
 
 Consignes du formateur :
 ${input.instructions}`;
@@ -247,6 +293,9 @@ Format JSON attendu :
   "objectives": ["Objectif 1", "Objectif 2"],
   "correction": "Correction détaillée proposée"
 }
+
+Les noms des propriétés JSON doivent rester exactement identiques.
+Le contenu pédagogique doit être rédigé dans la langue demandée.
 
 Consignes du formateur :
 ${input.instructions}`;
@@ -270,8 +319,23 @@ Format JSON attendu :
   "conclusion": "Conclusion"
 }
 
+Les noms des propriétés JSON doivent rester exactement identiques.
+Le contenu pédagogique doit être rédigé dans la langue demandée.
+
 Consignes du formateur :
 ${input.instructions}`;
+}
+
+// Remplace les paramètres d'un message traduit.
+function formatTranslation(
+  message: string,
+  values: Record<string, string | number>,
+): string {
+  return Object.entries(values).reduce(
+    (result, [key, value]) =>
+      result.replaceAll(`{${key}}`, String(value)),
+    message,
+  );
 }
 
 // Vérifie les structures générées avant leur enregistrement.
@@ -279,13 +343,17 @@ function validateGeneratedContent(
   type: GenerateTrainerContentInput["type"],
   value: unknown,
   expectedQuestionCount?: number,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): GeneratedTrainerContent {
   if (
     typeof value !== "object" ||
     value === null ||
     Array.isArray(value)
   ) {
-    throw new AppError(502, "La réponse IA doit être un objet JSON.");
+    throw new AppError(
+      502,
+      t("ai.trainer.errors.invalidJsonObject", locale),
+    );
   }
 
   const data = value as Record<string, unknown>;
@@ -295,27 +363,39 @@ function validateGeneratedContent(
     data[field].trim().length > 0;
 
   if (!requiredString("title")) {
-    throw new AppError(502, "Le contenu généré ne possède pas de titre valide.");
+    throw new AppError(
+      502,
+      t("ai.trainer.errors.invalidTitle", locale),
+    );
   }
 
   if (type === "QUIZ") {
     if (
-  !requiredString("description") ||
-  !Array.isArray(data.questions) ||
-  data.questions.length === 0
-) {
-  throw new AppError(502, "Structure du quiz généré invalide.");
-}
+      !requiredString("description") ||
+      !Array.isArray(data.questions) ||
+      data.questions.length === 0
+    ) {
+      throw new AppError(
+        502,
+        t("ai.trainer.errors.invalidQuizStructure", locale),
+      );
+    }
 
-if (
-  expectedQuestionCount !== undefined &&
-  data.questions.length !== expectedQuestionCount
-) {
-  throw new AppError(
-    502,
-    `Le fournisseur IA devait générer exactement ${expectedQuestionCount} questions, mais en a généré ${data.questions.length}.`,
-  );
-}
+    if (
+      expectedQuestionCount !== undefined &&
+      data.questions.length !== expectedQuestionCount
+    ) {
+      throw new AppError(
+        502,
+        formatTranslation(
+          t("ai.trainer.errors.incorrectQuestionCount", locale),
+          {
+            expected: expectedQuestionCount,
+            actual: data.questions.length,
+          },
+        ),
+      );
+    }
 
     const questions = data.questions.map((item) => {
       if (
@@ -323,7 +403,10 @@ if (
         item === null ||
         Array.isArray(item)
       ) {
-        throw new AppError(502, "Question générée invalide.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidQuestion", locale),
+        );
       }
 
       const question = item as Record<string, unknown>;
@@ -341,7 +424,10 @@ if (
         !question.explanation.trim() ||
         !Array.isArray(question.options)
       ) {
-        throw new AppError(502, "Structure d'une question invalide.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidQuestionStructure", locale),
+        );
       }
 
       const options = question.options.map((option) => {
@@ -350,7 +436,10 @@ if (
           option === null ||
           Array.isArray(option)
         ) {
-          throw new AppError(502, "Proposition de réponse invalide.");
+          throw new AppError(
+            502,
+            t("ai.trainer.errors.invalidAnswerOption", locale),
+          );
         }
 
         const parsed = option as Record<string, unknown>;
@@ -360,7 +449,10 @@ if (
           !parsed.text.trim() ||
           typeof parsed.isCorrect !== "boolean"
         ) {
-          throw new AppError(502, "Proposition de réponse invalide.");
+          throw new AppError(
+            502,
+            t("ai.trainer.errors.invalidAnswerOption", locale),
+          );
         }
 
         return {
@@ -376,28 +468,40 @@ if (
       const questionType = question.type as GeneratedQuizQuestion["type"];
 
       if (options.length < 2 || options.length > 4) {
-        throw new AppError(502, "Une question doit avoir entre 2 et 4 propositions.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidOptionCount", locale),
+        );
       }
 
       if (
         questionType === "SINGLE_CHOICE" &&
         correctCount !== 1
       ) {
-        throw new AppError(502, "Une question à choix unique doit avoir une seule bonne réponse.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidSingleChoice", locale),
+        );
       }
 
       if (
         questionType === "MULTIPLE_CHOICE" &&
         correctCount < 2
       ) {
-        throw new AppError(502, "Une question à choix multiple doit avoir au moins deux bonnes réponses.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidMultipleChoice", locale),
+        );
       }
 
       if (
         questionType === "TRUE_FALSE" &&
         (options.length !== 2 || correctCount !== 1)
       ) {
-        throw new AppError(502, "Une question vrai/faux doit avoir deux propositions et une seule bonne réponse.");
+        throw new AppError(
+          502,
+          t("ai.trainer.errors.invalidTrueFalse", locale),
+        );
       }
 
       return {
@@ -427,7 +531,10 @@ if (
           typeof objective === "string" && objective.trim().length > 0,
       )
     ) {
-      throw new AppError(502, "Structure de l'exercice généré invalide.");
+      throw new AppError(
+        502,
+        t("ai.trainer.errors.invalidExerciseStructure", locale),
+      );
     }
 
     return {
@@ -446,7 +553,10 @@ if (
     !Array.isArray(data.sections) ||
     data.sections.length === 0
   ) {
-    throw new AppError(502, "Structure du contenu pédagogique invalide.");
+    throw new AppError(
+      502,
+      t("ai.trainer.errors.invalidLessonContentStructure", locale),
+    );
   }
 
   const sections = data.sections.map((section) => {
@@ -455,7 +565,10 @@ if (
       section === null ||
       Array.isArray(section)
     ) {
-      throw new AppError(502, "Section pédagogique invalide.");
+      throw new AppError(
+        502,
+        t("ai.trainer.errors.invalidSection", locale),
+      );
     }
 
     const parsed = section as Record<string, unknown>;
@@ -466,7 +579,10 @@ if (
       typeof parsed.content !== "string" ||
       !parsed.content.trim()
     ) {
-      throw new AppError(502, "Section pédagogique incomplète.");
+      throw new AppError(
+        502,
+        t("ai.trainer.errors.incompleteSection", locale),
+      );
     }
 
     return {
@@ -481,7 +597,10 @@ if (
         typeof objective === "string" && objective.trim().length > 0,
     )
   ) {
-    throw new AppError(502, "Objectifs pédagogiques invalides.");
+    throw new AppError(
+      502,
+      t("ai.trainer.errors.invalidObjectives", locale),
+    );
   }
 
   return {
@@ -497,38 +616,40 @@ if (
 export async function generateTrainerContent(
   context: AITrainerContext,
   rawInput: unknown,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  await ensureFormateur(context);
+  await ensureFormateur(context, locale);
 
-  const input = generateTrainerContentSchema.parse(rawInput);
+  const input = getGenerateTrainerContentSchema(locale).parse(rawInput);
 
-  await ensureFormationOwnership(context, input.formationId);
+  await ensureFormationOwnership(context, input.formationId, locale);
 
   if (input.lessonId) {
     await ensureLessonOwnership(
       context,
       input.formationId,
       input.lessonId,
+      locale,
     );
   }
 
   if (input.type !== "QUIZ" && input.questionCount !== undefined) {
     throw new AppError(
       400,
-      "Le nombre de questions est uniquement applicable à la génération de quiz.",
+      t("ai.trainer.errors.questionCountOnlyForQuiz", locale),
     );
   }
 
   const response = await askAI(
-  [
-    {
-      role: "user",
-      content: buildTrainerPrompt(input),
-    },
-  ],
-  "Tu es un moteur de génération de contenus pédagogiques structurés. Respecte strictement le format JSON demandé.",
-  input.type === "LESSON_CONTENT" ? 2048 : 1024,
-);
+    [
+      {
+        role: "user",
+        content: buildTrainerPrompt(input, locale),
+      },
+    ],
+    t("ai.trainer.systemInstruction", locale),
+    input.type === "LESSON_CONTENT" ? 2048 : 1024,
+  );
 
   let parsedContent: unknown;
 
@@ -537,15 +658,16 @@ export async function generateTrainerContent(
   } catch {
     throw new AppError(
       502,
-      "Le fournisseur IA a retourné un contenu JSON invalide.",
+      t("ai.trainer.errors.invalidProviderJson", locale),
     );
   }
 
   const content = validateGeneratedContent(
-  input.type,
-  parsedContent,
-  input.type === "QUIZ" ? input.questionCount ?? 5 : undefined,
-);
+    input.type,
+    parsedContent,
+    input.type === "QUIZ" ? input.questionCount ?? 5 : undefined,
+    locale,
+  );
 
   return prisma.aITrainerDraft.create({
     data: {
@@ -572,15 +694,16 @@ export async function generateTrainerContent(
 export async function listTrainerDrafts(
   context: AITrainerContext,
   rawFilters: ListTrainerDraftsInput,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  await ensureFormateur(context);
+  await ensureFormateur(context, locale);
 
-  const filters = listTrainerDraftsSchema.parse(rawFilters);
+  const filters = getListTrainerDraftsSchema(locale).parse(rawFilters);
 
-  ensureTenantContext(context);
+  ensureTenantContext(context, locale);
 
   if (filters.formationId) {
-    await ensureFormationOwnership(context, filters.formationId);
+    await ensureFormationOwnership(context, filters.formationId, locale);
   }
 
   return prisma.aITrainerDraft.findMany({
@@ -616,11 +739,12 @@ export async function listTrainerDrafts(
 export async function getTrainerDraftById(
   context: AITrainerContext,
   rawDraftId: unknown,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  await ensureFormateur(context);
-  ensureTenantContext(context);
+  await ensureFormateur(context, locale);
+  ensureTenantContext(context, locale);
 
-  const { draftId } = trainerDraftIdSchema.parse({
+  const { draftId } = getTrainerDraftIdSchema(locale).parse({
     draftId: rawDraftId,
   });
 
@@ -645,7 +769,10 @@ export async function getTrainerDraftById(
   });
 
   if (!draft) {
-    throw new AppError(404, "Brouillon introuvable ou inaccessible.");
+    throw new AppError(
+      404,
+      t("ai.trainer.errors.draftNotFound", locale),
+    );
   }
 
   return draft;
@@ -655,15 +782,16 @@ export async function updateTrainerDraft(
   context: AITrainerContext,
   rawDraftId: unknown,
   rawInput: UpdateTrainerDraftInput,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  await ensureFormateur(context);
-  ensureTenantContext(context);
+  await ensureFormateur(context, locale);
+  ensureTenantContext(context, locale);
 
-  const { draftId } = trainerDraftIdSchema.parse({
+  const { draftId } = getTrainerDraftIdSchema(locale).parse({
     draftId: rawDraftId,
   });
 
-  const input = updateTrainerDraftSchema.parse(rawInput);
+  const input = getUpdateTrainerDraftSchema(locale).parse(rawInput);
 
   const existingDraft = await prisma.aITrainerDraft.findFirst({
     where: {
@@ -679,30 +807,35 @@ export async function updateTrainerDraft(
   });
 
   if (!existingDraft) {
-    throw new AppError(404, "Brouillon introuvable ou inaccessible.");
+    throw new AppError(
+      404,
+      t("ai.trainer.errors.draftNotFound", locale),
+    );
   }
 
   if (existingDraft.status !== "PENDING") {
     throw new AppError(
       409,
-      "Seuls les brouillons en attente peuvent être modifiés.",
+      t("ai.trainer.errors.draftNotPending", locale),
     );
   }
 
   let validatedContent: GeneratedTrainerContent;
 
-try {
-  validatedContent = validateGeneratedContent(
-    existingDraft.type as GenerateTrainerContentInput["type"],
-    input.content,
-  );
-} catch (error) {
-  if (error instanceof AppError) {
-    throw new AppError(400, error.message);
-  }
+  try {
+    validatedContent = validateGeneratedContent(
+      existingDraft.type as GenerateTrainerContentInput["type"],
+      input.content,
+      undefined,
+      locale,
+    );
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw new AppError(400, error.message);
+    }
 
-  throw error;
-}
+    throw error;
+  }
 
   const result = await prisma.aITrainerDraft.updateMany({
     where: {
@@ -712,13 +845,14 @@ try {
       status: "PENDING",
     },
     data: {
-      content: JSON.parse(JSON.stringify(validatedContent)),    },
+      content: JSON.parse(JSON.stringify(validatedContent)),
+    },
   });
 
   if (result.count === 0) {
     throw new AppError(
       409,
-      "Le brouillon a changé de statut et ne peut plus être modifié.",
+      t("ai.trainer.errors.draftStatusChanged", locale),
     );
   }
 
@@ -744,15 +878,16 @@ export async function reviewTrainerDraft(
   context: AITrainerContext,
   rawDraftId: unknown,
   rawInput: ReviewTrainerDraftInput,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  await ensureFormateur(context);
-  ensureTenantContext(context);
+  await ensureFormateur(context, locale);
+  ensureTenantContext(context, locale);
 
-  const { draftId } = trainerDraftIdSchema.parse({
+  const { draftId } = getTrainerDraftIdSchema(locale).parse({
     draftId: rawDraftId,
   });
 
-  const input = reviewTrainerDraftSchema.parse(rawInput);
+  const input = getReviewTrainerDraftSchema().parse(rawInput);
 
   const result = await prisma.aITrainerDraft.updateMany({
     where: {
@@ -781,12 +916,15 @@ export async function reviewTrainerDraft(
     });
 
     if (!existingDraft) {
-      throw new AppError(404, "Brouillon introuvable ou inaccessible.");
+      throw new AppError(
+        404,
+        t("ai.trainer.errors.draftNotFound", locale),
+      );
     }
 
     throw new AppError(
       409,
-      "Ce brouillon a déjà été traité et ne peut plus être révisé.",
+      t("ai.trainer.errors.draftAlreadyReviewed", locale),
     );
   }
 

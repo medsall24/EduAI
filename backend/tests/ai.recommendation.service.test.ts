@@ -1,5 +1,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { translate } from "../src/modules/i18n/i18n.service.js";
 
 // Simule les méthodes Prisma utilisées par le service de recommandations.
 const {
@@ -42,7 +43,6 @@ const context = {
 
 describe("AI pedagogical recommendation service", () => {
   beforeEach(() => {
-    // Réinitialise les appels simulés avant chaque test.
     vi.clearAllMocks();
 
     // Simule un utilisateur actif possédant le rôle APPRENANT.
@@ -60,7 +60,6 @@ describe("AI pedagogical recommendation service", () => {
   });
 
   it("refuse l'accès lorsque le contexte tenant est absent", async () => {
-    // Vérifie qu'un contexte sans tenant est rejeté avant toute requête métier.
     await expect(
       getPedagogicalRecommendations({
         ...context,
@@ -68,7 +67,10 @@ describe("AI pedagogical recommendation service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Tenant context is required",
+      message: translate(
+        "ai.recommendations.errors.tenantContextRequired",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).not.toHaveBeenCalled();
@@ -77,19 +79,20 @@ describe("AI pedagogical recommendation service", () => {
   });
 
   it("refuse l'accès à un utilisateur qui n'est pas apprenant", async () => {
-    // Simule un utilisateur possédant le rôle FORMATEUR.
     userFindFirst.mockResolvedValueOnce({
       role: {
         name: "FORMATEUR",
       },
     });
 
-    // Vérifie que le rôle métier est contrôlé avant les lectures pédagogiques.
     await expect(
       getPedagogicalRecommendations(context),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Only learners can access personalized recommendations",
+      message: translate(
+        "ai.recommendations.errors.learnerOnly",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).toHaveBeenCalledOnce();
@@ -98,7 +101,6 @@ describe("AI pedagogical recommendation service", () => {
   });
 
   it("retourne une réponse vide lorsqu'aucune recommandation n'est disponible", async () => {
-    // Vérifie le format de réponse lorsque l'apprenant n'a aucun contenu à poursuivre.
     const result = await getPedagogicalRecommendations(context);
 
     expect(result.strategy).toBe("RULE_BASED");
@@ -133,8 +135,7 @@ describe("AI pedagogical recommendation service", () => {
       }),
     );
 
-    
-    // Vérifie que seules les formations du tenant sont recherchées,
+    // Vérifie que seules les formations du tenant sont recherchées
     // et que celles déjà inscrites pour cet apprenant sont exclues.
     expect(formationFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -150,12 +151,9 @@ describe("AI pedagogical recommendation service", () => {
         }),
       }),
     );
-
   });
 
-  
   it("recommande la première leçon active non terminée", async () => {
-    // Simule une formation publiée avec une première leçon déjà terminée.
     enrollmentFindMany.mockResolvedValueOnce([
       {
         formationId: "formation-1",
@@ -196,23 +194,23 @@ describe("AI pedagogical recommendation service", () => {
       },
     ]);
 
-    // Aucune autre formation n'est proposée dans ce scénario.
     formationFindMany.mockResolvedValueOnce([]);
 
-    // Exécute le service avec le contexte fictif de l'apprenant.
     const result = await getPedagogicalRecommendations(context);
 
-    // Vérifie que la leçon terminée est ignorée.
     expect(result.lessons).toHaveLength(1);
     expect(result.lessons[0].lessonId).toBe("lesson-2");
     expect(result.lessons[0].lessonTitle).toBe("Deuxième leçon");
     expect(result.lessons[0].formationId).toBe("formation-1");
+    expect(result.lessons[0].reason).toBe(
+      translate(
+        "ai.recommendations.reasons.continueProgress",
+        "fr",
+      ),
+    );
   });
 
-
-  
   it("priorise les formations appartenant aux catégories déjà étudiées", async () => {
-    // Simule une inscription active dans la catégorie Informatique.
     enrollmentFindMany.mockResolvedValueOnce([
       {
         formationId: "formation-suivie",
@@ -229,7 +227,6 @@ describe("AI pedagogical recommendation service", () => {
       },
     ]);
 
-    // Simule deux formations disponibles, dont une de la même catégorie.
     formationFindMany.mockResolvedValueOnce([
       {
         id: "formation-autre",
@@ -261,19 +258,25 @@ describe("AI pedagogical recommendation service", () => {
       },
     ]);
 
-    // Calcule les recommandations pour l'apprenant simulé.
     const result = await getPedagogicalRecommendations(context);
 
-    // Vérifie que la formation de la catégorie déjà étudiée est prioritaire.
     expect(result.formations).toHaveLength(2);
     expect(result.formations[0].formationId).toBe("formation-informatique");
-    expect(result.formations[0].reason).toContain(
-      "catégorie que vous étudiez déjà",
+    expect(result.formations[0].reason).toBe(
+      translate(
+        "ai.recommendations.reasons.relatedCategory",
+        "fr",
+      ),
     );
     expect(result.formations[1].formationId).toBe("formation-autre");
+    expect(result.formations[1].reason).toBe(
+      translate(
+        "ai.recommendations.reasons.discoverFormation",
+        "fr",
+      ),
+    );
   });
 
-  
   it("refuse les recommandations personnalisées à SUPER_ADMIN", async () => {
     await expect(
       getPedagogicalRecommendations({
@@ -282,7 +285,10 @@ describe("AI pedagogical recommendation service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Personalized recommendations are not available for this role",
+      message: translate(
+        "ai.recommendations.errors.roleNotAllowed",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).not.toHaveBeenCalled();
@@ -297,7 +303,10 @@ describe("AI pedagogical recommendation service", () => {
       getPedagogicalRecommendations(context),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Only learners can access personalized recommendations",
+      message: translate(
+        "ai.recommendations.errors.learnerOnly",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).toHaveBeenCalledWith(
@@ -314,6 +323,4 @@ describe("AI pedagogical recommendation service", () => {
     expect(enrollmentFindMany).not.toHaveBeenCalled();
     expect(formationFindMany).not.toHaveBeenCalled();
   });
-
-
 });

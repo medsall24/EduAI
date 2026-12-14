@@ -1,14 +1,9 @@
-// Service métier chargé de calculer les recommandations pédagogiques.
-import { getPedagogicalRecommendations } from "./ai.recommendation.service.js";
-import { getLearnerPerformance } from "./ai.performance.service.js";
+
 import type { Request, Response, NextFunction } from "express";
 
-import {
-  createConversationSchema,
-  conversationIdSchema,
-  sendMessageSchema,
-  updateConversationSchema,
-} from "./ai.schema.js";
+// Services métier.
+import { getPedagogicalRecommendations } from "./ai.recommendation.service.js";
+import { getLearnerPerformance } from "./ai.performance.service.js";
 
 import {
   createConversation,
@@ -20,20 +15,37 @@ import {
 } from "./ai.conversation.service.js";
 
 import {
-  generateTrainerContentSchema,
-  trainerDraftIdSchema,
-  listTrainerDraftsSchema,
-  updateTrainerDraftSchema,
-  reviewTrainerDraftSchema,
-} from "./ai.trainer.schema.js";
-
-import {
   generateTrainerContent,
   listTrainerDrafts,
   getTrainerDraftById,
   updateTrainerDraft,
   reviewTrainerDraft,
 } from "./ai.trainer.service.js";
+
+// Factories des schémas de conversations.
+import {
+  getCreateConversationSchema,
+  getConversationIdSchema,
+  getSendMessageSchema,
+  getUpdateConversationSchema,
+} from "./ai.schema.js";
+
+// Factories des schémas de l'assistance aux formateurs.
+import {
+  getGenerateTrainerContentSchema,
+  getTrainerDraftIdSchema,
+  getListTrainerDraftsSchema,
+  getUpdateTrainerDraftSchema,
+  getReviewTrainerDraftSchema,
+} from "./ai.trainer.schema.js";
+
+// Service central d'internationalisation.
+import { translate } from "../i18n/i18n.service.js";
+
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 // Construit le contexte de sécurité à partir du JWT authentifié.
 function getAIUserContext(req: Request) {
@@ -45,6 +57,20 @@ function getAIUserContext(req: Request) {
   };
 }
 
+/**
+ * Récupère la langue active définie par le middleware i18n.
+ * Le français reste la langue de secours.
+ */
+function getRequestLocale(res: Response): SupportedLocale {
+  const locale = res.locals?.locale ?? res.locals?.browserLocale;
+
+  if (locale === "fr" || locale === "en" || locale === "ar") {
+    return locale;
+  }
+
+  return DEFAULT_LOCALE;
+}
+
 // Crée une conversation pour l'utilisateur connecté.
 export async function createConversationController(
   req: Request,
@@ -52,12 +78,19 @@ export async function createConversationController(
   next: NextFunction,
 ) {
   try {
-    const validation = createConversationSchema.safeParse(req.body);
+    const locale = getRequestLocale(res);
+
+    const validation = getCreateConversationSchema(locale).safeParse(
+      req.body,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation data",
+        message: translate(
+          "ai.validation.invalidConversationData",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -65,6 +98,7 @@ export async function createConversationController(
     const conversation = await createConversation(
       getAIUserContext(req),
       validation.data,
+      locale,
     );
 
     return res.status(201).json({
@@ -83,7 +117,12 @@ export async function listConversationsController(
   next: NextFunction,
 ) {
   try {
-    const conversations = await listConversations(getAIUserContext(req));
+    const locale = getRequestLocale(res);
+
+    const conversations = await listConversations(
+      getAIUserContext(req),
+      locale,
+    );
 
     return res.status(200).json({
       success: true,
@@ -101,12 +140,19 @@ export async function getConversationController(
   next: NextFunction,
 ) {
   try {
-    const validation = conversationIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const validation = getConversationIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation ID",
+        message: translate(
+          "ai.validation.invalidConversationId",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -114,6 +160,7 @@ export async function getConversationController(
     const conversation = await getConversation(
       getAIUserContext(req),
       validation.data.conversationId,
+      locale,
     );
 
     return res.status(200).json({
@@ -125,29 +172,41 @@ export async function getConversationController(
   }
 }
 
-// Modifie le titre d'une conversation.
+// Modifie le titre ou l'état d'archivage d'une conversation.
 export async function updateConversationController(
   req: Request,
   res: Response,
   next: NextFunction,
 ) {
   try {
-    const paramsValidation = conversationIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const paramsValidation = getConversationIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!paramsValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation ID",
+        message: translate(
+          "ai.validation.invalidConversationId",
+          locale,
+        ),
         errors: paramsValidation.error.flatten(),
       });
     }
 
-    const bodyValidation = updateConversationSchema.safeParse(req.body);
+    const bodyValidation = getUpdateConversationSchema(locale).safeParse(
+      req.body,
+    );
 
     if (!bodyValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation data",
+        message: translate(
+          "ai.validation.invalidConversationData",
+          locale,
+        ),
         errors: bodyValidation.error.flatten(),
       });
     }
@@ -156,6 +215,7 @@ export async function updateConversationController(
       getAIUserContext(req),
       paramsValidation.data.conversationId,
       bodyValidation.data,
+      locale,
     );
 
     return res.status(200).json({
@@ -174,12 +234,19 @@ export async function deleteConversationController(
   next: NextFunction,
 ) {
   try {
-    const validation = conversationIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const validation = getConversationIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation ID",
+        message: translate(
+          "ai.validation.invalidConversationId",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -187,6 +254,7 @@ export async function deleteConversationController(
     const result = await deleteConversation(
       getAIUserContext(req),
       validation.data.conversationId,
+      locale,
     );
 
     return res.status(200).json({
@@ -205,22 +273,34 @@ export async function sendMessageController(
   next: NextFunction,
 ) {
   try {
-    const paramsValidation = conversationIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const paramsValidation = getConversationIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!paramsValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid conversation ID",
+        message: translate(
+          "ai.validation.invalidConversationId",
+          locale,
+        ),
         errors: paramsValidation.error.flatten(),
       });
     }
 
-    const bodyValidation = sendMessageSchema.safeParse(req.body);
+    const bodyValidation = getSendMessageSchema(locale).safeParse(
+      req.body,
+    );
 
     if (!bodyValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid message data",
+        message: translate(
+          "ai.validation.invalidMessageData",
+          locale,
+        ),
         errors: bodyValidation.error.flatten(),
       });
     }
@@ -229,6 +309,7 @@ export async function sendMessageController(
       getAIUserContext(req),
       paramsValidation.data.conversationId,
       bodyValidation.data,
+      locale,
     );
 
     return res.status(200).json({
@@ -243,9 +324,6 @@ export async function sendMessageController(
 /**
  * Retourne les recommandations pédagogiques personnalisées
  * de l'apprenant authentifié.
- *
- * Le service métier vérifie le rôle et applique les filtres
- * nécessaires à l'isolation des données par tenant.
  */
 export async function getRecommendationsController(
   req: Request,
@@ -253,27 +331,25 @@ export async function getRecommendationsController(
   next: NextFunction,
 ) {
   try {
-    // Réutilise le contexte construit à partir de l'utilisateur authentifié.
+    const locale = getRequestLocale(res);
+
     const recommendations = await getPedagogicalRecommendations(
       getAIUserContext(req),
+      locale,
     );
 
-    // Retourne les recommandations calculées par le backend.
     return res.status(200).json({
       success: true,
       data: recommendations,
     });
   } catch (error) {
-    // Délègue les erreurs au gestionnaire central d'Express.
     next(error);
   }
 }
+
 /**
  * Retourne l'analyse des performances pédagogiques
  * de l'apprenant authentifié.
- *
- * Le service métier vérifie le rôle réel de l'utilisateur,
- * applique l'isolation par tenant et analyse les tentatives terminées.
  */
 export async function getPerformanceController(
   req: Request,
@@ -281,18 +357,18 @@ export async function getPerformanceController(
   next: NextFunction,
 ) {
   try {
-    // Construit le contexte exclusivement à partir du JWT authentifié.
+    const locale = getRequestLocale(res);
+
     const performance = await getLearnerPerformance(
       getAIUserContext(req),
+      locale,
     );
 
-    // Retourne les statistiques pédagogiques de l'apprenant.
     return res.status(200).json({
       success: true,
       data: performance,
     });
   } catch (error) {
-    // Transmet les erreurs au gestionnaire central d'Express.
     next(error);
   }
 }
@@ -304,12 +380,19 @@ export async function generateTrainerContentController(
   next: NextFunction,
 ) {
   try {
-    const validation = generateTrainerContentSchema.safeParse(req.body);
+    const locale = getRequestLocale(res);
+
+    const validation = getGenerateTrainerContentSchema(locale).safeParse(
+      req.body,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer content data",
+        message: translate(
+          "ai.validation.invalidTrainerContentData",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -317,6 +400,7 @@ export async function generateTrainerContentController(
     const draft = await generateTrainerContent(
       getAIUserContext(req),
       validation.data,
+      locale,
     );
 
     return res.status(201).json({
@@ -335,12 +419,19 @@ export async function listTrainerDraftsController(
   next: NextFunction,
 ) {
   try {
-    const validation = listTrainerDraftsSchema.safeParse(req.query);
+    const locale = getRequestLocale(res);
+
+    const validation = getListTrainerDraftsSchema(locale).safeParse(
+      req.query,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer draft filters",
+        message: translate(
+          "ai.validation.invalidTrainerDraftFilters",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -348,6 +439,7 @@ export async function listTrainerDraftsController(
     const drafts = await listTrainerDrafts(
       getAIUserContext(req),
       validation.data,
+      locale,
     );
 
     return res.status(200).json({
@@ -366,12 +458,19 @@ export async function getTrainerDraftByIdController(
   next: NextFunction,
 ) {
   try {
-    const validation = trainerDraftIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const validation = getTrainerDraftIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!validation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer draft ID",
+        message: translate(
+          "ai.validation.invalidTrainerDraftId",
+          locale,
+        ),
         errors: validation.error.flatten(),
       });
     }
@@ -379,6 +478,7 @@ export async function getTrainerDraftByIdController(
     const draft = await getTrainerDraftById(
       getAIUserContext(req),
       validation.data.draftId,
+      locale,
     );
 
     return res.status(200).json({
@@ -397,22 +497,34 @@ export async function updateTrainerDraftController(
   next: NextFunction,
 ) {
   try {
-    const paramsValidation = trainerDraftIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const paramsValidation = getTrainerDraftIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!paramsValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer draft ID",
+        message: translate(
+          "ai.validation.invalidTrainerDraftId",
+          locale,
+        ),
         errors: paramsValidation.error.flatten(),
       });
     }
 
-    const bodyValidation = updateTrainerDraftSchema.safeParse(req.body);
+    const bodyValidation = getUpdateTrainerDraftSchema(locale).safeParse(
+      req.body,
+    );
 
     if (!bodyValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer draft data",
+        message: translate(
+          "ai.validation.invalidTrainerDraftData",
+          locale,
+        ),
         errors: bodyValidation.error.flatten(),
       });
     }
@@ -421,6 +533,7 @@ export async function updateTrainerDraftController(
       getAIUserContext(req),
       paramsValidation.data.draftId,
       bodyValidation.data,
+      locale,
     );
 
     return res.status(200).json({
@@ -439,22 +552,34 @@ export async function reviewTrainerDraftController(
   next: NextFunction,
 ) {
   try {
-    const paramsValidation = trainerDraftIdSchema.safeParse(req.params);
+    const locale = getRequestLocale(res);
+
+    const paramsValidation = getTrainerDraftIdSchema(locale).safeParse(
+      req.params,
+    );
 
     if (!paramsValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer draft ID",
+        message: translate(
+          "ai.validation.invalidTrainerDraftId",
+          locale,
+        ),
         errors: paramsValidation.error.flatten(),
       });
     }
 
-    const bodyValidation = reviewTrainerDraftSchema.safeParse(req.body);
+    const bodyValidation = getReviewTrainerDraftSchema().safeParse(
+      req.body,
+    );
 
     if (!bodyValidation.success) {
       return res.status(400).json({
         success: false,
-        message: "Invalid trainer review data",
+        message: translate(
+          "ai.validation.invalidTrainerReviewData",
+          locale,
+        ),
         errors: bodyValidation.error.flatten(),
       });
     }
@@ -463,6 +588,7 @@ export async function reviewTrainerDraftController(
       getAIUserContext(req),
       paramsValidation.data.draftId,
       bodyValidation.data,
+      locale,
     );
 
     return res.status(200).json({

@@ -601,7 +601,134 @@ certificates: {
     requestFailed: "Unable to process your request.",
     messageRequired: "The message cannot be empty.",
     quotaExceeded: "Your AI assistant usage limit has been reached.",
+
+    errors: {
+      tenantContextRequired: "The organization context is required.",
+      authenticationRequired: "Authentication is required.",
+      conversationNotFound: "Conversation not found.",
+      providerRequestFailed: "The AI provider could not process your request.",
+    },
+
+    instructions: {
+      system: "You are an intelligent educational assistant. Respond clearly, accurately, and in a way that is appropriate to the learner's context. Use exclusively the requested language.",
+    },
+
+    validation: {
+      titleRequired: "The title is required.",
+      titleTooLong: "The title must not exceed 255 characters.",
+      messageRequired: "The message cannot be empty.",
+      messageTooLong: "The message must not exceed 10000 characters.",
+      invalidConversationId: "The conversation ID is invalid.",
+      atLeastOneFieldRequired: "At least one field must be provided.",
+      invalidFormationId: "The formation ID is invalid.",
+      invalidLessonId: "The lesson ID is invalid.",
+      instructionsTooShort: "Instructions must contain at least 10 characters.",
+      instructionsTooLong: "Instructions must not exceed 5000 characters.",
+      invalidDraftId: "The draft ID is invalid.",
+      contentRequired: "Content is required.",
+      atLeastOneModificationRequired: "At least one modification must be provided.",
+      invalidConversationData: "The conversation data is invalid.",
+      invalidMessageData: "The message data is invalid.",
+      invalidTrainerContentData: "The pedagogical content generation data is invalid.",
+      invalidTrainerDraftFilters: "The pedagogical draft filters are invalid.",
+      invalidTrainerDraftId: "The pedagogical draft ID is invalid.",
+      invalidTrainerDraftData: "The draft update data is invalid.",
+      invalidTrainerReviewData: "The draft review data is invalid.",
+    },
+
+    trainer: {
+      systemInstruction: "You are an educational assistant specialized in supporting trainers. Generate structured, accurate pedagogical content adapted to the requested language. Strictly follow the requested JSON format and preserve property names.",
+
+      errors: {
+        tenantContextRequired: "The organization context is required.",
+        activeTrainerRequired: "Access is restricted to active trainers.",
+        formationNotFound: "Formation not found or inaccessible.",
+        lessonNotFound: "Lesson not found or inaccessible within this formation.",
+        invalidJsonObject: "The AI provider returned an invalid JSON object.",
+        invalidTitle: "The generated title is invalid.",
+        invalidQuizStructure: "The generated quiz structure is invalid.",
+        incorrectQuestionCount: "The number of questions is incorrect. Expected: {{expected}}. Received: {{actual}}.",
+        invalidQuestion: "A generated question is invalid.",
+        invalidQuestionStructure: "A question structure is invalid.",
+        invalidAnswerOption: "An answer option is invalid.",
+        invalidOptionCount: "The number of answer options is invalid.",
+        invalidSingleChoice: "A single-choice question must have exactly one correct answer.",
+        invalidMultipleChoice: "A multiple-choice question must have at least two correct answers.",
+        invalidTrueFalse: "The true-or-false question structure is invalid.",
+        invalidExerciseStructure: "The generated exercise structure is invalid.",
+        invalidLessonContentStructure: "The generated lesson content structure is invalid.",
+        invalidSection: "Invalid pedagogical section.",
+        incompleteSection: "Incomplete pedagogical section.",
+        invalidObjectives: "Invalid learning objectives.",
+        questionCountOnlyForQuiz: "The question count can only be specified when generating a quiz.",
+        invalidProviderJson: "The AI provider returned invalid JSON content.",
+        draftNotFound: "Pedagogical draft not found.",
+        draftNotPending: "This draft is no longer awaiting review.",
+        draftStatusChanged: "The draft status has changed. Please refresh the data.",
+        draftAlreadyReviewed: "This draft has already been reviewed.",
+      },
+    },
+
+    performance: {
+      errors: {
+        authenticationRequired: "Authentication is required.",
+        tenantContextRequired: "The organization context is required.",
+        roleNotAllowed: "Performance analysis is not available for this role.",
+        learnerOnly: "Only learners can access their performance analysis.",
+      },
+    },
+
+    recommendations: {
+      errors: {
+        authenticationRequired: "Authentication is required.",
+        tenantContextRequired: "The organization context is required.",
+        roleNotAllowed: "Personalized recommendations are not available for this role.",
+        learnerOnly: "Only learners can access personalized recommendations.",
+      },
+
+      reasons: {
+        continueProgress: "Continue your progress in this formation.",
+        relatedCategory: "This formation belongs to a category you are already studying.",
+        discoverFormation: "Discover a new available formation.",
+      },
+    },
+
+    learningPath: {
+      errors: {
+        authenticationRequired: "Authentication is required.",
+        tenantContextRequired: "The organization context is required.",
+        roleNotAllowed: "Learning paths are not available for this role.",
+        learnerOnly: "Only active learners can access learning paths.",
+        formationIdRequired: "The formation ID is required.",
+        enrollmentNotFound: "No valid active enrollment was found for this formation.",
+        noActiveLessons: "This formation contains no active lessons.",
+        activeEnrollmentNotFound: "No active enrollment was found for this formation.",
+        activePathNotFound: "No active learning path was found.",
+        invalidArchiveIdentifiers: "The organization, user, and formation IDs are required.",
+        invalidRevisionIdentifiers: "The organization, user, and attempt IDs are required.",
+        activeLearnerNotFound: "No active learner was found in this organization.",
+        invalidEventPayload: "The learning path event payload is invalid.",
+        missingEventIdentifiers: "The identifiers required to process this event are missing.",
+      },
+
+      objectives: {
+        lesson: "Study the lesson: {{title}}.",
+      },
+
+      reasons: {
+        generated: "Step added when the learning path was generated.",
+        adapted: "Step added when the learning path was adapted to your progress.",
+      },
+
+      revision: {
+        title: "Revision: {{title}}",
+        objective: "Review this lesson to improve your current score of {{percentage}}%.",
+        reason: "This revision was added following an unsuccessful quiz attempt.",
+      },
+    },
   },
+
+
 
   validation: {
     required: "This field is required.",

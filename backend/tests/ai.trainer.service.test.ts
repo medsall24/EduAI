@@ -1,4 +1,4 @@
-
+import { translate } from "../src/modules/i18n/i18n.service.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -560,7 +560,7 @@ describe("Consultation individuelle", () => {
       getTrainerDraftById(context, draftId),
     ).rejects.toMatchObject({
       statusCode: 404,
-      message: "Brouillon introuvable ou inaccessible.",
+      message: "Brouillon pédagogique introuvable.",
     });
   });
 });
@@ -685,7 +685,7 @@ describe("Modification des brouillons", () => {
     }),
   ).rejects.toMatchObject({
     statusCode: 409,
-    message: "Le brouillon a changé de statut et ne peut plus être modifié.",
+message: translate("ai.trainer.errors.draftStatusChanged"),
   });
 });
 });
@@ -957,7 +957,7 @@ it("refuse une question vrai/faux avec trois propositions", async () => {
     }),
   ).rejects.toMatchObject({
     statusCode: 502,
-    message: "Une question vrai/faux doit avoir deux propositions et une seule bonne réponse.",
+message: translate("ai.trainer.errors.invalidTrueFalse"),
   });
 
   expect(draftCreate).not.toHaveBeenCalled();
@@ -985,7 +985,7 @@ it("refuse un exercice sans objectif pédagogique", async () => {
     }),
   ).rejects.toMatchObject({
     statusCode: 502,
-    message: "Structure de l'exercice généré invalide.",
+    message: "La structure de l'exercice généré est invalide.",
   });
 
   expect(draftCreate).not.toHaveBeenCalled();

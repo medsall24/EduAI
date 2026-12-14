@@ -1,9 +1,12 @@
 
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
-import { Prisma, type Prisma as PrismaTypes } from "../../generated/prisma/client.js";import type {
-  LearningPathEventType,
-} from "../../generated/prisma/enums.js";
+import { Prisma } from "../../generated/prisma/client.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 export type LearningPathContext = {
   userId: string;
@@ -12,38 +15,44 @@ export type LearningPathContext = {
   systemRole: "SUPER_ADMIN" | null;
 };
 
-type LearningPathEvent = {
-  tenantId: string;
-  eventId: string;
-  eventType: LearningPathEventType;
-  aggregateId: string;
-  payload: Prisma.JsonValue;
-};
-
-type DatabaseClient = Prisma.TransactionClient | typeof prisma;
-
-function ensureTenantContext(context: LearningPathContext): string {
+/**
+ * Vérifie que l'utilisateur possède un contexte tenant valide.
+ */
+function ensureTenantContext(
+  context: LearningPathContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
+): string {
   if (!context.userId) {
-    throw new AppError(401, "Authentication is required");
+    throw new AppError(
+      401,
+      translate("ai.learningPath.errors.authenticationRequired", locale),
+    );
   }
 
   if (!context.tenantId) {
-    throw new AppError(403, "Tenant context is required");
+    throw new AppError(
+      403,
+      translate("ai.learningPath.errors.tenantContextRequired", locale),
+    );
   }
 
   if (!context.roleId || context.systemRole === "SUPER_ADMIN") {
     throw new AppError(
       403,
-      "Learning paths are not available for this role",
+      translate("ai.learningPath.errors.roleNotAllowed", locale),
     );
   }
 
   return context.tenantId;
 }
 
+/**
+ * Vérifie le rôle métier réel de l'utilisateur dans son tenant.
+ */
 async function ensureLearner(
   context: LearningPathContext,
   tenantId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
   const user = await prisma.user.findFirst({
     where: {
@@ -64,7 +73,7 @@ async function ensureLearner(
   if (!user || user.role?.name !== "APPRENANT") {
     throw new AppError(
       403,
-      "Only active learners can access learning paths",
+      translate("ai.learningPath.errors.learnerOnly", locale),
     );
   }
 }
@@ -79,12 +88,16 @@ async function ensureLearner(
 export async function generateLearningPath(
   context: LearningPathContext,
   formationId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  const tenantId = ensureTenantContext(context);
-  await ensureLearner(context, tenantId);
+  const tenantId = ensureTenantContext(context, locale);
+  await ensureLearner(context, tenantId, locale);
 
   if (!formationId) {
-    throw new AppError(400, "Formation ID is required");
+    throw new AppError(
+      400,
+      translate("ai.learningPath.errors.formationIdRequired", locale),
+    );
   }
 
   return prisma.$transaction(async (tx) => {
@@ -155,38 +168,113 @@ export async function generateLearningPath(
     if (!enrollment) {
       throw new AppError(
         404,
-        "Active enrollment in a published formation not found",
+        translate("ai.learningPath.errors.enrollmentNotFound", locale),
       );
     }
 
-    
-const existingPath = await tx.learningPath.findFirst({
-  where: {
-    tenantId,
-    userId: context.userId,
-    formationId,
-    status: {
-      in: ["ACTIVE", "ARCHIVED"],
-    },
-  },
-  include: {
-    steps: {
-      orderBy: {
-        position: "asc",
-      },
-    },
-  },
-});
-
-if (existingPath) {
-  if (existingPath.status === "ARCHIVED") {
-    return tx.learningPath.update({
+    const existingPath = await tx.learningPath.findFirst({
       where: {
-        id: existingPath.id,
+        tenantId,
+        userId: context.userId,
+        formationId,
+        status: {
+          in: ["ACTIVE", "ARCHIVED"],
+        },
       },
+      include: {
+        steps: {
+          orderBy: {
+            position: "asc",
+          },
+        },
+      },
+    });
+
+    if (existingPath) {
+      if (existingPath.status === "ARCHIVED") {
+        return tx.learningPath.update({
+          where: {
+            id: existingPath.id,
+          },
+          data: {
+            status: "ACTIVE",
+            completedAt: null,
+          },
+          include: {
+            steps: {
+              orderBy: {
+                position: "asc",
+              },
+            },
+            formation: {
+              select: {
+                id: true,
+                title: true,
+              },
+            },
+          },
+        });
+      }
+
+      return existingPath;
+    }
+
+    const lessons = enrollment.formation.modules.flatMap((module) =>
+      module.lessons.map((lesson) => ({
+        ...lesson,
+        isCompleted: lesson.progress.some(
+          (progress) => progress.isCompleted,
+        ),
+      })),
+    );
+
+    if (lessons.length === 0) {
+      throw new AppError(
+        422,
+        translate("ai.learningPath.errors.noActiveLessons", locale),
+      );
+    }
+
+    const allCompleted = lessons.every((lesson) => lesson.isCompleted);
+
+    const path = await tx.learningPath.create({
       data: {
-        status: "ACTIVE",
-        completedAt: null,
+        tenantId,
+        userId: context.userId,
+        formationId,
+        status: allCompleted ? "COMPLETED" : "ACTIVE",
+        generationVersion: 1,
+        completedAt: allCompleted ? new Date() : null,
+      },
+    });
+
+    await tx.learningPathStep.createMany({
+      data: lessons.map((lesson, index) => ({
+        tenantId,
+        learningPathId: path.id,
+        lessonId: lesson.id,
+        position: index + 1,
+        titleSnapshot: lesson.title,
+        objective:
+          lesson.description?.trim() ||
+          translate("ai.learningPath.objectives.lesson", locale, {
+            params: {
+              title: lesson.title,
+            },
+          }),
+        stepType: "LESSON",
+        recommendationReason: translate(
+          "ai.learningPath.reasons.generated",
+          locale,
+        ),
+        status: lesson.isCompleted ? "COMPLETED" : "PENDING",
+      })),
+    });
+
+    const createdPath = await tx.learningPath.findFirstOrThrow({
+      where: {
+        id: path.id,
+        tenantId,
       },
       include: {
         steps: {
@@ -202,84 +290,10 @@ if (existingPath) {
         },
       },
     });
-  }
 
-  return existingPath;
-}
-
-
-    const lessons = enrollment.formation.modules.flatMap((module) =>
-      module.lessons.map((lesson) => ({
-        ...lesson,
-        isCompleted: lesson.progress.some(
-          (progress) => progress.isCompleted,
-        ),
-      })),
-    );
-
-    if (lessons.length === 0) {
-      throw new AppError(
-        422,
-        "This formation does not contain any active lesson",
-      );
-    }
-
-    const allCompleted = lessons.every((lesson) => lesson.isCompleted);
-
-    
-const path = await tx.learningPath.create({
-  data: {
-    tenantId,
-    userId: context.userId,
-    formationId,
-    status: allCompleted ? "COMPLETED" : "ACTIVE",
-    generationVersion: 1,
-    completedAt: allCompleted ? new Date() : null,
-  },
-});
-
-await tx.learningPathStep.createMany({
-  data: lessons.map((lesson, index) => ({
-    tenantId,
-    learningPathId: path.id,
-    lessonId: lesson.id,
-    position: index + 1,
-    titleSnapshot: lesson.title,
-    objective:
-      lesson.description?.trim() ||
-      `Étudier et comprendre la leçon : ${lesson.title}`,
-    stepType: "LESSON",
-    recommendationReason:
-      "Étape générée à partir de l'ordre pédagogique de la formation.",
-    status: lesson.isCompleted ? "COMPLETED" : "PENDING",
-  })),
-});
-
-const createdPath = await tx.learningPath.findFirstOrThrow({
-  where: {
-    id: path.id,
-    tenantId,
-  },
-  include: {
-    steps: {
-      orderBy: {
-        position: "asc",
-      },
-    },
-    formation: {
-      select: {
-        id: true,
-        title: true,
-      },
-    },
-  },
-});
-
-return createdPath;
-
+    return createdPath;
   });
 }
-
 
 /**
  * Adapte un parcours existant à la progression réelle de l'apprenant.
@@ -291,9 +305,10 @@ export async function adaptLearningPath(
   options: {
     allowCompletedEnrollment?: boolean;
   } = {},
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  const tenantId = ensureTenantContext(context);
-  await ensureLearner(context, tenantId);
+  const tenantId = ensureTenantContext(context, locale);
+  await ensureLearner(context, tenantId, locale);
 
   return prisma.$transaction(async (tx) => {
     const enrollment = await tx.enrollment.findFirst({
@@ -312,12 +327,22 @@ export async function adaptLearningPath(
         formation: {
           select: {
             modules: {
-              where: { tenantId, isActive: true },
-              orderBy: { position: "asc" },
+              where: {
+                tenantId,
+                isActive: true,
+              },
+              orderBy: {
+                position: "asc",
+              },
               select: {
                 lessons: {
-                  where: { tenantId, isActive: true },
-                  orderBy: { position: "asc" },
+                  where: {
+                    tenantId,
+                    isActive: true,
+                  },
+                  orderBy: {
+                    position: "asc",
+                  },
                   select: {
                     id: true,
                     title: true,
@@ -327,7 +352,9 @@ export async function adaptLearningPath(
                         tenantId,
                         userId: context.userId,
                       },
-                      select: { isCompleted: true },
+                      select: {
+                        isCompleted: true,
+                      },
                     },
                   },
                 },
@@ -339,7 +366,13 @@ export async function adaptLearningPath(
     });
 
     if (!enrollment) {
-      throw new AppError(404, "Active enrollment not found");
+      throw new AppError(
+        404,
+        translate(
+          "ai.learningPath.errors.activeEnrollmentNotFound",
+          locale,
+        ),
+      );
     }
 
     const path = await tx.learningPath.findFirst({
@@ -360,7 +393,10 @@ export async function adaptLearningPath(
     });
 
     if (!path) {
-      throw new AppError(404, "Active learning path not found");
+      throw new AppError(
+        404,
+        translate("ai.learningPath.errors.activePathNotFound", locale),
+      );
     }
 
     const lessons = enrollment.formation.modules.flatMap(
@@ -388,150 +424,155 @@ export async function adaptLearningPath(
       };
     });
 
-    
-const completedLessonIds = new Set(
-  orderedSteps.map((item) => item.lesson.id),
-);
+    const completedLessonIds = new Set(
+      orderedSteps.map((item) => item.lesson.id),
+    );
 
-// Identifier les anciennes leçons terminées à conserver.
-const obsoleteCompletedSteps = path.steps.filter(
-  (step) =>
-    step.stepType === "LESSON" &&
-    !completedLessonIds.has(step.lessonId) &&
-    step.status === "COMPLETED",
-);
+    // Identifier les anciennes leçons terminées à conserver.
+    const obsoleteCompletedSteps = path.steps.filter(
+      (step) =>
+        step.stepType === "LESSON" &&
+        !completedLessonIds.has(step.lessonId) &&
+        step.status === "COMPLETED",
+    );
 
-// Supprimer uniquement les anciennes leçons non terminées.
-const obsoleteSteps = path.steps.filter(
-  (step) =>
-    step.stepType === "LESSON" &&
-    !completedLessonIds.has(step.lessonId) &&
-    step.status !== "COMPLETED",
-);
+    // Supprimer uniquement les anciennes leçons non terminées.
+    const obsoleteSteps = path.steps.filter(
+      (step) =>
+        step.stepType === "LESSON" &&
+        !completedLessonIds.has(step.lessonId) &&
+        step.status !== "COMPLETED",
+    );
 
-if (obsoleteSteps.length > 0) {
-  await tx.learningPathStep.deleteMany({
-    where: {
-      tenantId,
-      learningPathId: path.id,
-      id: { in: obsoleteSteps.map((step) => step.id) },
-      status: { not: "COMPLETED" },
-    },
-  });
-}
+    if (obsoleteSteps.length > 0) {
+      await tx.learningPathStep.deleteMany({
+        where: {
+          tenantId,
+          learningPathId: path.id,
+          id: {
+            in: obsoleteSteps.map((step) => step.id),
+          },
+          status: {
+            not: "COMPLETED",
+          },
+        },
+      });
+    }
 
-// Conserver les révisions dans leur ordre actuel.
-const revisionSteps = path.steps.filter(
-  (step) => step.stepType === "REVISION",
-);
+    // Conserver les révisions dans leur ordre actuel.
+    const revisionSteps = path.steps.filter(
+      (step) => step.stepType === "REVISION",
+    );
 
-// Toutes les étapes conservées sont temporairement déplacées
-// vers des positions inférieures à toutes les positions existantes.
-const remainingSteps = path.steps.filter(
-  (step) =>
-    !obsoleteSteps.some((obsolete) => obsolete.id === step.id),
-);
+    // Déplacer temporairement les étapes conservées.
+    const remainingSteps = path.steps.filter(
+      (step) =>
+        !obsoleteSteps.some((obsolete) => obsolete.id === step.id),
+    );
 
-const minimumPosition = Math.min(
-  0,
-  ...remainingSteps.map((step) => step.position),
-);
+    const minimumPosition = Math.min(
+      0,
+      ...remainingSteps.map((step) => step.position),
+    );
 
-for (const [index, step] of remainingSteps.entries()) {
-  await tx.learningPathStep.update({
-    where: {
-      tenantId_id: {
-        tenantId,
-        id: step.id,
-      },
-    },
-    data: {
-      position: minimumPosition - index - 1,
-    },
-  });
-}
+    for (const [index, step] of remainingSteps.entries()) {
+      await tx.learningPathStep.update({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: step.id,
+          },
+        },
+        data: {
+          position: minimumPosition - index - 1,
+        },
+      });
+    }
 
-const now = new Date();
+    const now = new Date();
 
-// Réattribuer les positions des leçons actives.
-for (const [index, item] of orderedSteps.entries()) {
-  if (!item.existing) {
-    await tx.learningPathStep.create({
-      data: {
-        tenantId,
-        learningPathId: path.id,
-        lessonId: item.lesson.id,
-        position: index + 1,
-        titleSnapshot: item.lesson.title,
-        objective:
-          item.lesson.description?.trim() ||
-          `Étudier et comprendre la leçon : ${item.lesson.title}`,
-        stepType: "LESSON",
-        recommendationReason:
-          "Étape ajoutée lors de l'adaptation du parcours.",
-        status: item.completed ? "COMPLETED" : "PENDING",
-      },
-    });
+    // Réattribuer les positions des leçons actives.
+    for (const [index, item] of orderedSteps.entries()) {
+      if (!item.existing) {
+        await tx.learningPathStep.create({
+          data: {
+            tenantId,
+            learningPathId: path.id,
+            lessonId: item.lesson.id,
+            position: index + 1,
+            titleSnapshot: item.lesson.title,
+            objective:
+              item.lesson.description?.trim() ||
+              translate("ai.learningPath.objectives.lesson", locale, {
+                params: {
+                  title: item.lesson.title,
+                },
+              }),
+            stepType: "LESSON",
+            recommendationReason: translate(
+              "ai.learningPath.reasons.adapted",
+              locale,
+            ),
+            status: item.completed ? "COMPLETED" : "PENDING",
+          },
+        });
 
-    continue;
-  }
+        continue;
+      }
 
-  await tx.learningPathStep.update({
-    where: {
-      tenantId_id: {
-        tenantId,
-        id: item.existing.id,
-      },
-    },
-    data: {
-      position: index + 1,
-      status: item.completed
-        ? "COMPLETED"
-        : item.existing.status,
-    },
-  });
-}
+      await tx.learningPathStep.update({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: item.existing.id,
+          },
+        },
+        data: {
+          position: index + 1,
+          status: item.completed
+            ? "COMPLETED"
+            : item.existing.status,
+        },
+      });
+    }
 
-// Placer les révisions après les leçons actives.
-for (const [index, revision] of revisionSteps.entries()) {
-  await tx.learningPathStep.update({
-    where: {
-      tenantId_id: {
-        tenantId,
-        id: revision.id,
-      },
-    },
-    data: {
-      position: orderedSteps.length + index + 1,
-    },
-  });
-}
+    // Placer les révisions après les leçons actives.
+    for (const [index, revision] of revisionSteps.entries()) {
+      await tx.learningPathStep.update({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: revision.id,
+          },
+        },
+        data: {
+          position: orderedSteps.length + index + 1,
+        },
+      });
+    }
 
-// Conserver les anciennes leçons terminées à la fin du parcours.
-const historicalStepsStart =
-  orderedSteps.length + revisionSteps.length;
+    // Conserver les anciennes leçons terminées à la fin du parcours.
+    const historicalStepsStart =
+      orderedSteps.length + revisionSteps.length;
 
-for (const [index, historicalStep] of obsoleteCompletedSteps.entries()) {
-  await tx.learningPathStep.update({
-    where: {
-      tenantId_id: {
-        tenantId,
-        id: historicalStep.id,
-      },
-    },
-    data: {
-      position: historicalStepsStart + index + 1,
-    },
-  });
-}
-
+    for (const [index, historicalStep] of obsoleteCompletedSteps.entries()) {
+      await tx.learningPathStep.update({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: historicalStep.id,
+          },
+        },
+        data: {
+          position: historicalStepsStart + index + 1,
+        },
+      });
+    }
 
     const allStepsCompleted =
       orderedSteps.length > 0 &&
       orderedSteps.every((item) => item.completed) &&
-      revisionSteps.every(
-        (step) => step.status === "COMPLETED",
-      );
+      revisionSteps.every((step) => step.status === "COMPLETED");
 
     await tx.learningPath.update({
       where: {
@@ -554,7 +595,9 @@ for (const [index, historicalStep] of obsoleteCompletedSteps.entries()) {
       },
       include: {
         steps: {
-          orderBy: { position: "asc" },
+          orderBy: {
+            position: "asc",
+          },
         },
         formation: {
           select: {
@@ -567,7 +610,6 @@ for (const [index, historicalStep] of obsoleteCompletedSteps.entries()) {
   });
 }
 
-
 /**
  * Archive le parcours actif d'un apprenant pour une formation.
  * Utilisé notamment après l'annulation ou la suppression d'une inscription.
@@ -576,9 +618,16 @@ export async function archiveLearningPath(
   tenantId: string,
   userId: string,
   formationId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
   if (!tenantId || !userId || !formationId) {
-    throw new AppError(400, "Tenant, user and formation IDs are required");
+    throw new AppError(
+      400,
+      translate(
+        "ai.learningPath.errors.invalidArchiveIdentifiers",
+        locale,
+      ),
+    );
   }
 
   await prisma.learningPath.updateMany({
@@ -595,7 +644,6 @@ export async function archiveLearningPath(
   });
 }
 
-
 /**
  * Ajoute une étape de révision après une tentative de quiz échouée.
  *
@@ -606,11 +654,20 @@ export async function addQuizRevision(
   tenantId: string,
   userId: string,
   attemptId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
   if (!tenantId || !userId || !attemptId) {
-    throw new AppError(400, "Tenant, user and attempt IDs are required");
+    throw new AppError(
+      400,
+      translate(
+        "ai.learningPath.errors.invalidRevisionIdentifiers",
+        locale,
+      ),
+    );
   }
+
   let targetLearningPathId: string | null = null;
+
   try {
     await prisma.$transaction(async (tx) => {
       // Récupération d'une tentative terminée et échouée.
@@ -619,7 +676,9 @@ export async function addQuizRevision(
           id: attemptId,
           tenantId,
           userId,
-          completedAt: { not: null },
+          completedAt: {
+            not: null,
+          },
           passed: false,
         },
         select: {
@@ -666,7 +725,9 @@ export async function addQuizRevision(
       if (!path) {
         return;
       }
+
       targetLearningPathId = path.id;
+
       // Vérification de l'existence d'une révision.
       const existingRevision = await tx.learningPathStep.findFirst({
         where: {
@@ -705,11 +766,29 @@ export async function addQuizRevision(
           lessonId: lesson.id,
           sourceAttemptId: attempt.id,
           position: (lastStep?.position ?? 0) + 1,
-          titleSnapshot: `Révision : ${lesson.title}`,
-          objective: `Revoir les notions de cette leçon après un résultat de ${attempt.percentage} %.`,
+          titleSnapshot: translate(
+            "ai.learningPath.revision.title",
+            locale,
+            {
+              params: {
+                title: lesson.title,
+              },
+            },
+          ),
+          objective: translate(
+            "ai.learningPath.revision.objective",
+            locale,
+            {
+              params: {
+                percentage: attempt.percentage,
+              },
+            },
+          ),
           stepType: "REVISION",
-          recommendationReason:
-            "Une tentative de quiz terminée n'a pas atteint le seuil de réussite.",
+          recommendationReason: translate(
+            "ai.learningPath.revision.reason",
+            locale,
+          ),
           priority: 2,
           status: "PENDING",
         },
@@ -729,25 +808,25 @@ export async function addQuizRevision(
       });
     });
   } catch (error) {
-    // La transaction est maintenant terminée et annulée en cas d'erreur.
+    // La transaction est terminée et annulée en cas d'erreur.
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
       // Vérification du doublon en dehors de la transaction.
       const duplicateRevision = targetLearningPathId
-  ? await prisma.learningPathStep.findFirst({
-      where: {
-        tenantId,
-        learningPathId: targetLearningPathId,
-        sourceAttemptId: attemptId,
-        stepType: "REVISION",
-      },
-      select: {
-        id: true,
-      },
-    })
-  : null;
+        ? await prisma.learningPathStep.findFirst({
+            where: {
+              tenantId,
+              learningPathId: targetLearningPathId,
+              sourceAttemptId: attemptId,
+              stepType: "REVISION",
+            },
+            select: {
+              id: true,
+            },
+          })
+        : null;
 
       if (duplicateRevision) {
         return;
@@ -758,4 +837,3 @@ export async function addQuizRevision(
     throw error;
   }
 }
-

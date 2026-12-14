@@ -1,12 +1,17 @@
 
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 /**
  * Contexte minimal nécessaire à l'analyse des performances.
  *
  * Les informations d'identité et de tenant proviennent exclusivement
- * du middleware d'authentification, jamais du corps de la requête.
+ * du middleware d'authentification.
  */
 export type AIPerformanceContext = {
   userId: string;
@@ -21,19 +26,28 @@ export type AIPerformanceContext = {
  * L'analyse des performances est une fonctionnalité personnelle :
  * elle n'est pas accessible aux comptes sans tenant ni à SUPER_ADMIN.
  */
-function ensureTenantContext(context: AIPerformanceContext): string {
+function ensureTenantContext(
+  context: AIPerformanceContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
+): string {
   if (!context.userId) {
-    throw new AppError(401, "Authentication is required");
+    throw new AppError(
+      401,
+      translate("ai.performance.errors.authenticationRequired", locale),
+    );
   }
 
   if (!context.tenantId) {
-    throw new AppError(403, "Tenant context is required");
+    throw new AppError(
+      403,
+      translate("ai.performance.errors.tenantContextRequired", locale),
+    );
   }
 
   if (!context.roleId || context.systemRole === "SUPER_ADMIN") {
     throw new AppError(
       403,
-      "Performance analysis is not available for this role",
+      translate("ai.performance.errors.roleNotAllowed", locale),
     );
   }
 
@@ -43,12 +57,12 @@ function ensureTenantContext(context: AIPerformanceContext): string {
 /**
  * Vérifie le rôle réel de l'utilisateur dans son tenant.
  *
- * Le rôle n'est pas considéré comme fiable lorsqu'il provient uniquement
- * du JWT : il est vérifié à nouveau dans la base de données.
+ * Le rôle est vérifié dans la base de données.
  */
 async function ensureLearner(
   context: AIPerformanceContext,
   tenantId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
   const user = await prisma.user.findFirst({
     where: {
@@ -69,17 +83,13 @@ async function ensureLearner(
   if (!user || user.role?.name !== "APPRENANT") {
     throw new AppError(
       403,
-      "Only learners can access their performance analysis",
+      translate("ai.performance.errors.learnerOnly", locale),
     );
   }
 }
 
 /**
  * Vérifie si deux ensembles d'identifiants sont strictement identiques.
- *
- * Cette comparaison reproduit la règle métier du service de quiz :
- * une réponse est correcte uniquement si toutes les options correctes
- * sont sélectionnées et qu'aucune option incorrecte n'est sélectionnée.
  */
 function hasSameOptionIds(
   selectedOptionIds: string[],
@@ -102,10 +112,8 @@ function hasSameOptionIds(
   );
 }
 
-
 /**
  * Calcule un pourcentage à partir d'un numérateur et d'un dénominateur.
- * Utilisé pour les taux de réussite et les proportions.
  */
 function calculatePercentage(
   numerator: number,
@@ -120,7 +128,6 @@ function calculatePercentage(
 
 /**
  * Calcule la moyenne de valeurs déjà exprimées en pourcentage.
- * Ne multiplie pas le résultat par 100 une seconde fois.
  */
 function calculateAverage(
   total: number,
@@ -133,25 +140,25 @@ function calculateAverage(
   return Number((total / count).toFixed(2));
 }
 
-
 /**
  * Analyse les performances pédagogiques d'un apprenant.
  *
- * Règles métier :
+ * Règles métier conservées :
  * - seules les tentatives terminées sont analysées ;
  * - les données sont isolées par tenant et par utilisateur ;
  * - les scores officiels proviennent directement de QuizAttempt ;
  * - les questions non répondues sont comptabilisées comme incorrectes ;
- * - les réponses multiples sont évaluées par comparaison exacte des options ;
+ * - les réponses multiples sont évaluées par comparaison exacte ;
  * - aucune API IA externe n'est appelée.
  */
 export async function getLearnerPerformance(
   context: AIPerformanceContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  const tenantId = ensureTenantContext(context);
+  const tenantId = ensureTenantContext(context, locale);
 
   // Vérifie les droits métier avant toute lecture des résultats.
-  await ensureLearner(context, tenantId);
+  await ensureLearner(context, tenantId, locale);
 
   // Charge uniquement les tentatives terminées de l'apprenant authentifié.
   const attempts = await prisma.quizAttempt.findMany({
@@ -240,7 +247,7 @@ export async function getLearnerPerformance(
     },
   });
 
-  // Retourne une structure cohérente si aucune tentative n'est terminée.
+  // Structure cohérente si aucune tentative n'est terminée.
   if (attempts.length === 0) {
     return {
       generatedAt: new Date().toISOString(),
@@ -334,7 +341,7 @@ export async function getLearnerPerformance(
   let incorrectAnswers = 0;
   let unansweredQuestions = 0;
 
-  // Analyse chaque tentative indépendamment, sans écraser l'historique.
+  // Analyse chaque tentative indépendamment.
   for (const attempt of attempts) {
     const quiz = attempt.quiz;
     const lesson = quiz.lesson;
@@ -420,7 +427,7 @@ export async function getLearnerPerformance(
       answersByQuestion.set(answer.questionId, selectedOptions);
     }
 
-    // Évalue toutes les questions, y compris celles sans réponse enregistrée.
+    // Évalue toutes les questions, y compris celles sans réponse.
     for (const question of quiz.questions) {
       const selectedOptionIds =
         answersByQuestion.get(question.id) ?? [];
@@ -445,7 +452,7 @@ export async function getLearnerPerformance(
         incorrectAnswers += 1;
       }
 
-      // Une question est identifiée par son ID, indépendamment des tentatives.
+      // Une question est identifiée par son ID.
       const questionStat = questionStats.get(question.id) ?? {
         questionId: question.id,
         questionText: question.text,
@@ -479,10 +486,10 @@ export async function getLearnerPerformance(
   // Calcule les taux de réussite et les moyennes par quiz.
   const performanceByQuiz = [...quizStats.values()].map((stat) => ({
     ...stat,
-   averagePercentage: calculateAverage(
-  stat.totalPercentage,
-  stat.attempts,
-),
+    averagePercentage: calculateAverage(
+      stat.totalPercentage,
+      stat.attempts,
+    ),
     successRate: calculatePercentage(
       stat.passedAttempts,
       stat.attempts,
@@ -493,9 +500,9 @@ export async function getLearnerPerformance(
   const performanceByLesson = [...lessonStats.values()].map((stat) => ({
     ...stat,
     averagePercentage: calculateAverage(
-  stat.totalPercentage,
-  stat.attempts,
-),
+      stat.totalPercentage,
+      stat.attempts,
+    ),
     successRate: calculatePercentage(
       stat.passedAttempts,
       stat.attempts,
@@ -507,9 +514,9 @@ export async function getLearnerPerformance(
     (stat) => ({
       ...stat,
       averagePercentage: calculateAverage(
-  stat.totalPercentage,
-  stat.attempts,
-),
+        stat.totalPercentage,
+        stat.attempts,
+      ),
       successRate: calculatePercentage(
         stat.passedAttempts,
         stat.attempts,
@@ -526,7 +533,7 @@ export async function getLearnerPerformance(
     ),
   }));
 
-  // Identifie les points forts et les difficultés à partir des résultats.
+  // Identifie les points forts et les difficultés.
   const strengths = analyzedQuestions
     .filter((question) => question.successRate >= 80)
     .sort((a, b) => b.successRate - a.successRate);
@@ -543,9 +550,9 @@ export async function getLearnerPerformance(
       totalAttempts: attempts.length,
       totalQuizzes: quizStats.size,
       averagePercentage: calculateAverage(
-  totalPercentage,
-  attempts.length,
-),
+        totalPercentage,
+        attempts.length,
+      ),
       successRate: calculatePercentage(
         passedAttempts,
         attempts.length,

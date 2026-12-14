@@ -1,5 +1,10 @@
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
 /**
  * Contexte minimal nécessaire pour personnaliser les recommandations.
@@ -14,24 +19,29 @@ export type AIRecommendationContext = {
 
 /**
  * Vérifie que l'utilisateur possède un contexte tenant valide.
- * Les recommandations pédagogiques personnalisées sont réservées
- * aux utilisateurs rattachés à un tenant.
  */
 function ensureTenantContext(
   context: AIRecommendationContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): string {
   if (!context.userId) {
-    throw new AppError(401, "Authentication is required");
+    throw new AppError(
+      401,
+      translate("ai.recommendations.errors.authenticationRequired", locale),
+    );
   }
 
   if (!context.tenantId) {
-    throw new AppError(403, "Tenant context is required");
+    throw new AppError(
+      403,
+      translate("ai.recommendations.errors.tenantContextRequired", locale),
+    );
   }
 
   if (!context.roleId || context.systemRole === "SUPER_ADMIN") {
     throw new AppError(
       403,
-      "Personalized recommendations are not available for this role",
+      translate("ai.recommendations.errors.roleNotAllowed", locale),
     );
   }
 
@@ -40,11 +50,12 @@ function ensureTenantContext(
 
 /**
  * Vérifie le rôle métier réel de l'utilisateur dans son tenant.
- * Le nom du rôle n'est pas supposé provenir du JWT.
+ * Le nom du rôle est vérifié dans la base de données.
  */
 async function ensureLearner(
   context: AIRecommendationContext,
   tenantId: string,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<void> {
   const user = await prisma.user.findFirst({
     where: {
@@ -65,7 +76,7 @@ async function ensureLearner(
   if (!user || user.role?.name !== "APPRENANT") {
     throw new AppError(
       403,
-      "Only learners can access personalized recommendations",
+      translate("ai.recommendations.errors.learnerOnly", locale),
     );
   }
 }
@@ -79,15 +90,16 @@ async function ensureLearner(
  * 2. Proposer des formations publiées et pertinentes auxquelles il
  *    n'est pas déjà inscrit.
  *
- * Aucune génération IA n'est exécutée dans cette première version.
+ * Aucune génération IA n'est exécutée dans cette version.
  */
 export async function getPedagogicalRecommendations(
   context: AIRecommendationContext,
+  locale: SupportedLocale = DEFAULT_LOCALE,
 ) {
-  const tenantId = ensureTenantContext(context);
+  const tenantId = ensureTenantContext(context, locale);
 
   // Vérifie le rôle métier avant toute lecture des données pédagogiques.
-  await ensureLearner(context, tenantId);
+  await ensureLearner(context, tenantId, locale);
 
   // Charge uniquement les inscriptions actives de l'apprenant.
   const enrollments = await prisma.enrollment.findMany({
@@ -184,6 +196,7 @@ export async function getPedagogicalRecommendations(
     let nextLesson:
       | (typeof formation.modules)[number]["lessons"][number]
       | undefined;
+
     let nextModule:
       | (typeof formation.modules)[number]
       | undefined;
@@ -215,7 +228,10 @@ export async function getPedagogicalRecommendations(
       lessonId: nextLesson.id,
       lessonTitle: nextLesson.title,
       lessonType: nextLesson.type,
-      reason: "Continuer votre progression dans une formation en cours.",
+      reason: translate(
+        "ai.recommendations.reasons.continueProgress",
+        locale,
+      ),
     });
   }
 
@@ -228,7 +244,6 @@ export async function getPedagogicalRecommendations(
     ),
   ];
 
-  
   // Recherche des formations publiées que l'apprenant ne suit pas déjà.
   const availableFormations = await prisma.formation.findMany({
     where: {
@@ -247,7 +262,7 @@ export async function getPedagogicalRecommendations(
         },
       },
 
-      // Conserve une protection supplémentaire pour les formations actives.
+      // Protection supplémentaire pour les formations déjà suivies.
       id: {
         notIn: enrolledFormationIds,
       },
@@ -298,35 +313,46 @@ export async function getPedagogicalRecommendations(
     },
   });
 
+  // Favorise les catégories déjà suivies, puis les autres formations.
+  const formationRecommendations = availableFormations
+    .map((formation) => {
+      const categoryMatch = enrolledCategoryIds.includes(
+        formation.categoryId,
+      );
 
-  // Favorise les catégories déjà suivies, puis les autres formations publiées.
-const formationRecommendations = availableFormations
-  .map((formation) => ({
-    type: "FORMATION" as const,
-    formationId: formation.id,
-    formationTitle: formation.title,
-    description: formation.description,
-    category: formation.category.name,
-    reason: enrolledCategoryIds.includes(formation.categoryId)
-      ? "Cette formation appartient à une catégorie que vous étudiez déjà."
-      : "Découvrez une nouvelle formation disponible.",
-    activeLessonCount: formation.modules.reduce(
-      (total, module) => total + module.lessons.length,
-      0,
-    ),
-    categoryMatch: enrolledCategoryIds.includes(formation.categoryId),
-  }))
-  .sort((first, second) => {
-    if (first.categoryMatch !== second.categoryMatch) {
-      return first.categoryMatch ? -1 : 1;
-    }
+      return {
+        type: "FORMATION" as const,
+        formationId: formation.id,
+        formationTitle: formation.title,
+        description: formation.description,
+        category: formation.category.name,
+        reason: categoryMatch
+          ? translate(
+              "ai.recommendations.reasons.relatedCategory",
+              locale,
+            )
+          : translate(
+              "ai.recommendations.reasons.discoverFormation",
+              locale,
+            ),
+        activeLessonCount: formation.modules.reduce(
+          (total, module) => total + module.lessons.length,
+          0,
+        ),
+        categoryMatch,
+      };
+    })
+    .sort((first, second) => {
+      if (first.categoryMatch !== second.categoryMatch) {
+        return first.categoryMatch ? -1 : 1;
+      }
 
-    return 0;
-  })
-  .map(({ categoryMatch: _categoryMatch, ...formation }) => formation)
-  .slice(0, 5);
+      return 0;
+    })
+    .map(({ categoryMatch: _categoryMatch, ...formation }) => formation)
+    .slice(0, 5);
 
-  // Retourne les recommandations sans exposer les données privées de l'apprenant.
+  // Retourne les recommandations sans exposer les données privées.
   return {
     generatedAt: new Date().toISOString(),
     strategy: "RULE_BASED",

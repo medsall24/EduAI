@@ -47,8 +47,10 @@ interface OpenRouterResponse {
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
-// Vérifie et normalise une valeur de consommation de tokens.
-// Retourne null lorsque la valeur est absente ou invalide.
+/**
+ * Vérifie et normalise une valeur de consommation de tokens.
+ * Retourne null lorsque la valeur est absente ou invalide.
+ */
 function normalizeTokenCount(value: unknown): number | null {
   if (
     typeof value !== "number" ||
@@ -61,6 +63,9 @@ function normalizeTokenCount(value: unknown): number | null {
   return value;
 }
 
+/**
+ * Exécute une requête HTTP avec un délai maximal.
+ */
 async function fetchWithTimeout(
   url: string,
   options: RequestInit,
@@ -71,6 +76,9 @@ async function fetchWithTimeout(
   });
 }
 
+/**
+ * Envoie les messages au fournisseur Gemini.
+ */
 async function askGemini(
   messages: AIMessage[],
   systemInstruction?: string,
@@ -95,37 +103,42 @@ async function askGemini(
       },
       body: JSON.stringify({
         ...(systemInstruction
-          ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+          ? {
+              systemInstruction: {
+                parts: [{ text: systemInstruction }],
+              },
+            }
           : {}),
         contents,
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens,        },
+          maxOutputTokens,
+        },
       }),
     },
   );
 
   let data: GeminiResponse;
 
-try {
-  data = (await response.json()) as GeminiResponse;
-} catch {
-  if (!response.ok) {
-    throw new Error(
-      `Gemini API error (${response.status}): Request failed`,
-    );
+  try {
+    data = (await response.json()) as GeminiResponse;
+  } catch {
+    if (!response.ok) {
+      throw new Error(
+        `Gemini API error (${response.status}): Request failed`,
+      );
+    }
+
+    throw new Error("Gemini returned an invalid JSON response.");
   }
 
-  throw new Error("Gemini returned an invalid JSON response.");
-}
-
-if (!response.ok) {
-  throw new Error(
-    `Gemini API error (${response.status}): ${
-      data.error?.message ?? "Request failed"
-    }`,
-  );
-}
+  if (!response.ok) {
+    throw new Error(
+      `Gemini API error (${response.status}): ${
+        data.error?.message ?? "Request failed"
+      }`,
+    );
+  }
 
   const content = data.candidates?.[0]?.content?.parts
     ?.map((part) => part.text ?? "")
@@ -136,22 +149,25 @@ if (!response.ok) {
     throw new Error("Gemini returned an empty response.");
   }
 
-    return {
+  return {
     success: true,
     provider: "gemini",
     model: config.model,
     content,
-    // Enregistre le nombre de tokens transmis au modèle.
+    // Nombre de tokens transmis au modèle.
     inputTokens: normalizeTokenCount(
       data.usageMetadata?.promptTokenCount,
     ),
-    // Enregistre le nombre de tokens générés par le modèle.
+    // Nombre de tokens générés par le modèle.
     outputTokens: normalizeTokenCount(
       data.usageMetadata?.candidatesTokenCount,
     ),
   };
 }
 
+/**
+ * Envoie les messages au fournisseur OpenRouter.
+ */
 async function askOpenRouter(
   messages: AIMessage[],
   systemInstruction?: string,
@@ -167,7 +183,8 @@ async function askOpenRouter(
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
         "HTTP-Referer":
-          aiConfig.openrouterHttpReferer ?? "http://localhost:5000",        "X-Title": "EduAI",
+          aiConfig.openrouterHttpReferer ?? "http://localhost:5000",
+        "X-Title": "EduAI",
       },
       body: JSON.stringify({
         model: config.model,
@@ -181,31 +198,32 @@ async function askOpenRouter(
           })),
         ],
         temperature: 0.4,
-        max_tokens: maxOutputTokens,      }),
+        max_tokens: maxOutputTokens,
+      }),
     },
   );
 
   let data: OpenRouterResponse;
 
-try {
-  data = (await response.json()) as OpenRouterResponse;
-} catch {
-  if (!response.ok) {
-    throw new Error(
-      `OpenRouter API error (${response.status}): Request failed`,
-    );
+  try {
+    data = (await response.json()) as OpenRouterResponse;
+  } catch {
+    if (!response.ok) {
+      throw new Error(
+        `OpenRouter API error (${response.status}): Request failed`,
+      );
+    }
+
+    throw new Error("OpenRouter returned an invalid JSON response.");
   }
 
-  throw new Error("OpenRouter returned an invalid JSON response.");
-}
-
-if (!response.ok) {
-  throw new Error(
-    `OpenRouter API error (${response.status}): ${
-      data.error?.message ?? "Request failed"
-    }`,
-  );
-}
+  if (!response.ok) {
+    throw new Error(
+      `OpenRouter API error (${response.status}): ${
+        data.error?.message ?? "Request failed"
+      }`,
+    );
+  }
 
   const rawContent = data.choices?.[0]?.message?.content;
 
@@ -221,18 +239,23 @@ if (!response.ok) {
     throw new Error("OpenRouter returned an empty response.");
   }
 
-    return {
+  return {
     success: true,
     provider: "openrouter",
     model: config.model,
     content,
-    // Enregistre le nombre de tokens transmis au modèle.
+    // Nombre de tokens transmis au modèle.
     inputTokens: normalizeTokenCount(data.usage?.prompt_tokens),
-    // Enregistre le nombre de tokens générés par le modèle.
+    // Nombre de tokens générés par le modèle.
     outputTokens: normalizeTokenCount(data.usage?.completion_tokens),
   };
 }
 
+/**
+ * Point d'entrée principal du service IA.
+ *
+ * Sélectionne automatiquement le fournisseur configuré.
+ */
 export async function askAI(
   messages: AIMessage[],
   systemInstruction?: string,
@@ -250,7 +273,7 @@ export async function askAI(
     }
   }
 
-    // Sélectionne le fournisseur configuré.
+  // Sélectionne le fournisseur configuré.
   if (aiConfig.provider === "gemini") {
     return askGemini(messages, systemInstruction, maxOutputTokens);
   }

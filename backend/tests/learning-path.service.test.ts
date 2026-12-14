@@ -1,6 +1,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "../src/generated/prisma/client.js";
+import { translate } from "../src/modules/i18n/i18n.service.js";
 /**
  * ============================================================
  * 1. MOCKS PRISMA
@@ -209,7 +210,10 @@ describe("Personalized learning path service", () => {
       ),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Tenant context is required",
+      message: translate(
+        "ai.learningPath.errors.tenantContextRequired",
+        "fr",
+      ),
     });
 
     // Aucune requête métier ne doit être exécutée.
@@ -232,7 +236,10 @@ describe("Personalized learning path service", () => {
       generateLearningPath(context, "formation-1"),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Only active learners can access learning paths",
+      message: translate(
+        "ai.learningPath.errors.learnerOnly",
+        "fr",
+      ),
     });
 
     // La transaction ne doit pas démarrer.
@@ -255,7 +262,10 @@ describe("Personalized learning path service", () => {
       ),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Learning paths are not available for this role",
+      message: translate(
+        "ai.learningPath.errors.roleNotAllowed",
+        "fr",
+      ),
     });
 
     // Aucune requête à la base ne doit être exécutée.
@@ -272,7 +282,10 @@ it("refuse de générer un parcours sans inscription active", async () => {
     generateLearningPath(context, "formation-1"),
   ).rejects.toMatchObject({
     statusCode: 404,
-    message: "Active enrollment in a published formation not found",
+    message: translate(
+      "ai.learningPath.errors.enrollmentNotFound",
+      "fr",
+    ),
   });
 
   // Vérifie que la recherche d'inscription a été effectuée.

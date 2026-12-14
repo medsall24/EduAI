@@ -1,51 +1,100 @@
 
 import { z } from "zod";
 
-export const createConversationSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Le titre ne peut pas être vide.")
-    .max(255, "Le titre ne doit pas dépasser 255 caractères.")
-    .optional(),
-});
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 
-export const sendMessageSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, "Le message ne peut pas être vide.")
-    .max(10_000, "Le message ne doit pas dépasser 10 000 caractères."),
-});
-
-export const conversationIdSchema = z.object({
-  conversationId: z.string().uuid("Identifiant de conversation invalide."),
-});
-
-
-export const updateConversationSchema = z
-  .object({
+/**
+ * Schéma de création d'une conversation.
+ */
+export function getCreateConversationSchema(locale: SupportedLocale) {
+  return z.object({
     title: z
       .string()
       .trim()
-      .min(1, "Le titre ne peut pas être vide.")
-      .max(255, "Le titre ne doit pas dépasser 255 caractères.")
+      .min(1, translate("ai.validation.titleRequired", locale))
+      .max(255, translate("ai.validation.titleTooLong", locale))
       .optional(),
-    isArchived: z.boolean().optional(),
-  })
-  .refine(
-    (data) => data.title !== undefined || data.isArchived !== undefined,
-    {
-      message: "Au moins un champ doit être fourni.",
-    },
-  );
+  });
+}
 
+/**
+ * Schéma d'envoi d'un message.
+ */
+export function getSendMessageSchema(locale: SupportedLocale) {
+  return z.object({
+    content: z
+      .string()
+      .trim()
+      .min(1, translate("ai.validation.messageRequired", locale))
+      .max(10_000, translate("ai.validation.messageTooLong", locale)),
+  });
+}
 
+/**
+ * Schéma de validation de l'identifiant d'une conversation.
+ */
+export function getConversationIdSchema(locale: SupportedLocale) {
+  return z.object({
+    conversationId: z
+      .string()
+      .uuid(translate("ai.validation.invalidConversationId", locale)),
+  });
+}
+
+/**
+ * Schéma de modification d'une conversation.
+ */
+export function getUpdateConversationSchema(locale: SupportedLocale) {
+  return z
+    .object({
+      title: z
+        .string()
+        .trim()
+        .min(1, translate("ai.validation.titleRequired", locale))
+        .max(255, translate("ai.validation.titleTooLong", locale))
+        .optional(),
+      isArchived: z.boolean().optional(),
+    })
+    .refine(
+      (data) => data.title !== undefined || data.isArchived !== undefined,
+      {
+        message: translate("ai.validation.atLeastOneFieldRequired", locale),
+      },
+    );
+}
+
+/**
+ * Exports historiques conservés pour assurer
+ * la compatibilité avec les contrôleurs existants.
+ *
+ * La langue par défaut reste le français.
+ */
+export const createConversationSchema =
+  getCreateConversationSchema(DEFAULT_LOCALE);
+
+export const sendMessageSchema =
+  getSendMessageSchema(DEFAULT_LOCALE);
+
+export const conversationIdSchema =
+  getConversationIdSchema(DEFAULT_LOCALE);
+
+export const updateConversationSchema =
+  getUpdateConversationSchema(DEFAULT_LOCALE);
+
+/**
+ * Types conservés pour les services et contrôleurs existants.
+ */
 export type CreateConversationInput = z.infer<
   typeof createConversationSchema
 >;
 
-export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+export type SendMessageInput = z.infer<
+  typeof sendMessageSchema
+>;
 
 export type UpdateConversationInput = z.infer<
   typeof updateConversationSchema

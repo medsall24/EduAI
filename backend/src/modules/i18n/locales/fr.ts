@@ -601,7 +601,134 @@ certificates: {
     requestFailed: "Impossible de traiter votre demande.",
     messageRequired: "Le message ne peut pas être vide.",
     quotaExceeded: "Votre limite d'utilisation de l'assistant IA est atteinte.",
+
+    errors: {
+      tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+      authenticationRequired: "Authentification requise.",
+      conversationNotFound: "Conversation introuvable.",
+      providerRequestFailed: "Le fournisseur IA n'a pas pu traiter votre demande.",
+    },
+
+    instructions: {
+      system: "Tu es un assistant pédagogique intelligent. Réponds clairement, avec précision et de manière adaptée au contexte de l'apprenant. Utilise exclusivement la langue demandée.",
+    },
+
+    validation: {
+      titleRequired: "Le titre est obligatoire.",
+      titleTooLong: "Le titre ne doit pas dépasser 255 caractères.",
+      messageRequired: "Le message ne peut pas être vide.",
+      messageTooLong: "Le message ne doit pas dépasser 10000 caractères.",
+      invalidConversationId: "L'identifiant de la conversation est invalide.",
+      atLeastOneFieldRequired: "Au moins un champ doit être fourni.",
+      invalidFormationId: "L'identifiant de la formation est invalide.",
+      invalidLessonId: "L'identifiant de la leçon est invalide.",
+      instructionsTooShort: "Les instructions doivent contenir au moins 10 caractères.",
+      instructionsTooLong: "Les instructions ne doivent pas dépasser 5000 caractères.",
+      invalidDraftId: "L'identifiant du brouillon est invalide.",
+      contentRequired: "Le contenu est obligatoire.",
+      atLeastOneModificationRequired: "Au moins une modification doit être fournie.",
+      invalidConversationData: "Les données de la conversation sont invalides.",
+      invalidMessageData: "Les données du message sont invalides.",
+      invalidTrainerContentData: "Les données de génération du contenu pédagogique sont invalides.",
+      invalidTrainerDraftFilters: "Les filtres des brouillons pédagogiques sont invalides.",
+      invalidTrainerDraftId: "L'identifiant du brouillon pédagogique est invalide.",
+      invalidTrainerDraftData: "Les données de modification du brouillon sont invalides.",
+      invalidTrainerReviewData: "Les données de validation du brouillon sont invalides.",
+    },
+
+    trainer: {
+      systemInstruction: "Tu es un assistant pédagogique spécialisé dans l'accompagnement des formateurs. Génère un contenu pédagogique structuré, précis et adapté à la langue demandée. Respecte strictement le format JSON demandé et conserve les noms des propriétés.",
+
+      errors: {
+        tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+        activeTrainerRequired: "Accès réservé aux formateurs actifs.",
+        formationNotFound: "Formation introuvable ou inaccessible.",
+        lessonNotFound: "Leçon introuvable ou inaccessible dans cette formation.",
+        invalidJsonObject: "Le fournisseur IA a retourné un objet JSON invalide.",
+        invalidTitle: "Le titre généré est invalide.",
+        invalidQuizStructure: "La structure du quiz généré est invalide.",
+        incorrectQuestionCount: "Le nombre de questions est incorrect. Nombre attendu : {{expected}}. Nombre reçu : {{actual}}.",
+        invalidQuestion: "Une question générée est invalide.",
+        invalidQuestionStructure: "La structure d'une question est invalide.",
+        invalidAnswerOption: "Une option de réponse est invalide.",
+        invalidOptionCount: "Le nombre d'options de réponse est invalide.",
+        invalidSingleChoice: "Une question à choix unique doit avoir exactement une bonne réponse.",
+        invalidMultipleChoice: "Une question à choix multiple doit avoir au moins deux bonnes réponses.",
+        invalidTrueFalse: "La structure de la question vrai ou faux est invalide.",
+        invalidExerciseStructure: "La structure de l'exercice généré est invalide.",
+        invalidLessonContentStructure: "La structure du contenu de la leçon est invalide.",
+        invalidSection: "Section pédagogique invalide.",
+        incompleteSection: "Section pédagogique incomplète.",
+        invalidObjectives: "Objectifs pédagogiques invalides.",
+        questionCountOnlyForQuiz: "Le nombre de questions ne peut être défini que pour la génération d'un quiz.",
+        invalidProviderJson: "Le fournisseur IA a retourné un contenu JSON invalide.",
+        draftNotFound: "Brouillon pédagogique introuvable.",
+        draftNotPending: "Ce brouillon n'est plus en attente de validation.",
+        draftStatusChanged: "Le statut du brouillon a été modifié. Veuillez actualiser les données.",
+        draftAlreadyReviewed: "Ce brouillon a déjà été traité.",
+      },
+    },
+
+    performance: {
+      errors: {
+        authenticationRequired: "Authentification requise.",
+        tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+        roleNotAllowed: "L'analyse des performances n'est pas disponible pour ce rôle.",
+        learnerOnly: "Seuls les apprenants peuvent consulter leur analyse de performances.",
+      },
+    },
+
+    recommendations: {
+      errors: {
+        authenticationRequired: "Authentification requise.",
+        tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+        roleNotAllowed: "Les recommandations personnalisées ne sont pas disponibles pour ce rôle.",
+        learnerOnly: "Seuls les apprenants peuvent consulter les recommandations personnalisées.",
+      },
+
+      reasons: {
+        continueProgress: "Continuez votre progression dans cette formation.",
+        relatedCategory: "Cette formation appartient à une catégorie que vous étudiez déjà.",
+        discoverFormation: "Découvrez une nouvelle formation disponible.",
+      },
+    },
+
+    learningPath: {
+      errors: {
+        authenticationRequired: "Authentification requise.",
+        tenantContextRequired: "Le contexte de l'organisation est obligatoire.",
+        roleNotAllowed: "Les parcours d'apprentissage ne sont pas disponibles pour ce rôle.",
+        learnerOnly: "Seuls les apprenants actifs peuvent accéder aux parcours d'apprentissage.",
+        formationIdRequired: "L'identifiant de la formation est obligatoire.",
+        enrollmentNotFound: "Aucune inscription active valide n'a été trouvée pour cette formation.",
+        noActiveLessons: "Cette formation ne contient aucune leçon active.",
+        activeEnrollmentNotFound: "Aucune inscription active à cette formation n'a été trouvée.",
+        activePathNotFound: "Aucun parcours d'apprentissage actif n'a été trouvé.",
+        invalidArchiveIdentifiers: "Les identifiants de l'organisation, de l'utilisateur et de la formation sont obligatoires.",
+        invalidRevisionIdentifiers: "Les identifiants de l'organisation, de l'utilisateur et de la tentative sont obligatoires.",
+        activeLearnerNotFound: "Aucun apprenant actif n'a été trouvé dans cette organisation.",
+        invalidEventPayload: "Les données de l'événement du parcours d'apprentissage sont invalides.",
+        missingEventIdentifiers: "Les identifiants nécessaires au traitement de cet événement sont manquants.",
+      },
+
+      objectives: {
+        lesson: "Étudier la leçon : {{title}}.",
+      },
+
+      reasons: {
+        generated: "Étape ajoutée lors de la génération du parcours d'apprentissage.",
+        adapted: "Étape ajoutée lors de l'adaptation du parcours à votre progression.",
+      },
+
+      revision: {
+        title: "Révision : {{title}}",
+        objective: "Réviser cette leçon pour améliorer votre résultat actuel de {{percentage}} %.",
+        reason: "Cette révision a été ajoutée à la suite d'une tentative de quiz non réussie.",
+      },
+    },
   },
+
+
 
   validation: {
     required: "Ce champ est obligatoire.",

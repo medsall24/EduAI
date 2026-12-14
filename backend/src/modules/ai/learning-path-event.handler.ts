@@ -2,7 +2,11 @@
 import { z } from "zod";
 import type { LearningPathEventType } from "../../generated/prisma/enums.js";
 import { prisma } from "../../config/prisma.js";
-import { AppError } from "../../errors/app-error.js";
+import { translate } from "../i18n/i18n.service.js";
+import {
+  DEFAULT_LOCALE,
+  type SupportedLocale,
+} from "../i18n/i18n.types.js";
 import {
   adaptLearningPath,
   addQuizRevision,
@@ -16,6 +20,7 @@ import {
 async function getLearnerRoleId(
   tenantId: string,
   userId: string,
+  locale: SupportedLocale,
 ): Promise<string> {
   const user = await prisma.user.findFirst({
     where: {
@@ -33,12 +38,20 @@ async function getLearnerRoleId(
   });
 
   if (!user || !user.roleId || user.systemRole === "SUPER_ADMIN") {
-    throw new AppError(403, "Active learner not found in this tenant");
+    throw new Error(
+      translate(
+        "ai.learningPath.errors.activeLearnerNotFound",
+        locale,
+      ),
+    );
   }
 
   return user.roleId;
 }
 
+/**
+ * Vérifie l'existence d'une inscription active.
+ */
 async function hasActiveEnrollment(
   tenantId: string,
   userId: string,
@@ -72,6 +85,7 @@ async function hasActiveEnrollment(
 async function generatePathsForPublishedFormation(
   tenantId: string,
   formationId: string,
+  locale: SupportedLocale,
 ): Promise<void> {
   const formation = await prisma.formation.findFirst({
     where: {
@@ -124,15 +138,22 @@ async function generatePathsForPublishedFormation(
         systemRole: enrollment.user.systemRole,
       },
       formationId,
+      locale,
     );
   }
 }
 
-
+/**
+ * Schéma de validation des données d'un événement.
+ *
+ * La langue est facultative pour rester compatible
+ * avec les événements déjà enregistrés.
+ */
 const eventPayloadSchema = z.object({
   userId: z.string().uuid().optional(),
   formationId: z.string().uuid().optional(),
   attemptId: z.string().uuid().optional(),
+  locale: z.enum(["fr", "en", "ar"]).optional(),
 });
 
 type LearningPathEvent = {
@@ -145,6 +166,7 @@ type LearningPathEvent = {
 
 /**
  * Traite les événements Outbox liés aux parcours personnalisés.
+ *
  * Les identifiants métier proviennent exclusivement du payload validé.
  */
 export async function handleLearningPathEvent(
@@ -154,103 +176,167 @@ export async function handleLearningPathEvent(
 
   if (!parsed.success) {
     throw new Error(
-      `Invalid payload for learning path event ${event.eventId}`,
+      translate(
+        "ai.learningPath.errors.invalidEventPayload",
+        DEFAULT_LOCALE,
+      ) + ` (${event.eventId})`,
     );
   }
 
-  const { userId, formationId, attemptId } = parsed.data;
+  const {
+    userId,
+    formationId,
+    attemptId,
+    locale = DEFAULT_LOCALE,
+  } = parsed.data;
 
   switch (event.eventType) {
     case "ENROLLMENT_ACTIVATED": {
       if (!userId || !formationId) {
-        throw new Error("Missing userId or formationId");
+        throw new Error(
+          translate(
+            "ai.learningPath.errors.missingEventIdentifiers",
+            locale,
+          ),
+        );
       }
 
       if (
-  !(await hasActiveEnrollment(
-    event.tenantId,
-    userId,
-    formationId,
-  ))
-) {
-  return;
-}
+        !(await hasActiveEnrollment(
+          event.tenantId,
+          userId,
+          formationId,
+        ))
+      ) {
+        return;
+      }
 
       await generateLearningPath(
         {
           userId,
           tenantId: event.tenantId,
-          roleId: await getLearnerRoleId(event.tenantId, userId),
+          roleId: await getLearnerRoleId(
+            event.tenantId,
+            userId,
+            locale,
+          ),
           systemRole: null,
         },
         formationId,
+        locale,
       );
+
       return;
     }
 
     case "PROGRESS_UPDATED": {
       if (!userId || !formationId) {
-        throw new Error("Missing userId or formationId");
+        throw new Error(
+          translate(
+            "ai.learningPath.errors.missingEventIdentifiers",
+            locale,
+          ),
+        );
       }
 
       await adaptLearningPath(
         {
           userId,
           tenantId: event.tenantId,
-          roleId: await getLearnerRoleId(event.tenantId, userId),
+          roleId: await getLearnerRoleId(
+            event.tenantId,
+            userId,
+            locale,
+          ),
           systemRole: null,
         },
         formationId,
+        {},
+        locale,
       );
+
       return;
     }
 
     case "QUIZ_SUBMITTED": {
       if (!userId || !attemptId) {
-        throw new Error("Missing userId or attemptId");
+        throw new Error(
+          translate(
+            "ai.learningPath.errors.missingEventIdentifiers",
+            locale,
+          ),
+        );
       }
 
-      await addQuizRevision(event.tenantId, userId, attemptId);
+      await addQuizRevision(
+        event.tenantId,
+        userId,
+        attemptId,
+        locale,
+      );
+
       return;
     }
 
     case "ENROLLMENT_CANCELLED":
-case "ENROLLMENT_DELETED": {
-  if (!userId || !formationId) {
-    throw new Error("Missing userId or formationId");
-  }
+    case "ENROLLMENT_DELETED": {
+      if (!userId || !formationId) {
+        throw new Error(
+          translate(
+            "ai.learningPath.errors.missingEventIdentifiers",
+            locale,
+          ),
+        );
+      }
 
-  if (
-    await hasActiveEnrollment(
-      event.tenantId,
-      userId,
-      formationId,
-    )
-  ) {
-    return;
-  }
+      if (
+        await hasActiveEnrollment(
+          event.tenantId,
+          userId,
+          formationId,
+        )
+      ) {
+        return;
+      }
 
-  await archiveLearningPath(event.tenantId, userId, formationId);
-  return;
-}
+      await archiveLearningPath(
+        event.tenantId,
+        userId,
+        formationId,
+        locale,
+      );
+
+      return;
+    }
 
     case "ENROLLMENT_COMPLETED": {
       if (!userId || !formationId) {
-        throw new Error("Missing userId or formationId");
+        throw new Error(
+          translate(
+            "ai.learningPath.errors.missingEventIdentifiers",
+            locale,
+          ),
+        );
       }
 
       await adaptLearningPath(
-  {
-    userId,
-    tenantId: event.tenantId,
-    roleId: await getLearnerRoleId(event.tenantId, userId),
-    systemRole: null,
-  },
-  formationId,
-  {
-    allowCompletedEnrollment: true,
-  },
-);
+        {
+          userId,
+          tenantId: event.tenantId,
+          roleId: await getLearnerRoleId(
+            event.tenantId,
+            userId,
+            locale,
+          ),
+          systemRole: null,
+        },
+        formationId,
+        {
+          allowCompletedEnrollment: true,
+        },
+        locale,
+      );
+
       return;
     }
 
@@ -258,13 +344,18 @@ case "ENROLLMENT_DELETED": {
       await generatePathsForPublishedFormation(
         event.tenantId,
         event.aggregateId,
+        locale,
       );
+
       return;
     }
 
     default: {
       const unsupported: never = event.eventType;
-      throw new Error(`Unsupported event: ${unsupported}`);
+
+      throw new Error(
+        `Unsupported learning path event: ${unsupported}`,
+      );
     }
   }
 }

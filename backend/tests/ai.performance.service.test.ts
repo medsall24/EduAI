@@ -1,5 +1,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { translate } from "../src/modules/i18n/i18n.service.js";
 
 // Simule les méthodes Prisma utilisées par le service d'analyse.
 const { userFindFirst, quizAttemptFindMany } = vi.hoisted(() => ({
@@ -125,7 +126,10 @@ describe("AI performance service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Tenant context is required",
+      message: translate(
+        "ai.performance.errors.tenantContextRequired",
+        "fr",
+      ),
     });
 
     // Aucune requête Prisma ne doit être exécutée.
@@ -141,7 +145,10 @@ describe("AI performance service", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Performance analysis is not available for this role",
+      message: translate(
+        "ai.performance.errors.roleNotAllowed",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).not.toHaveBeenCalled();
@@ -160,7 +167,10 @@ describe("AI performance service", () => {
       getLearnerPerformance(context),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Only learners can access their performance analysis",
+      message: translate(
+        "ai.performance.errors.learnerOnly",
+        "fr",
+      ),
     });
 
     expect(userFindFirst).toHaveBeenCalledOnce();
@@ -175,7 +185,10 @@ describe("AI performance service", () => {
       getLearnerPerformance(context),
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: "Only learners can access their performance analysis",
+      message: translate(
+        "ai.performance.errors.learnerOnly",
+        "fr",
+      ),
     });
 
     expect(quizAttemptFindMany).not.toHaveBeenCalled();

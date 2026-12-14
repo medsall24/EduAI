@@ -170,12 +170,15 @@ describe("AI performance controller — intégration HTTP", () => {
     });
 
     expect(getLearnerPerformanceMock).toHaveBeenCalledOnce();
-    expect(getLearnerPerformanceMock).toHaveBeenCalledWith({
-      userId,
-      tenantId,
-      roleId,
-      systemRole: null,
-    });
+    expect(getLearnerPerformanceMock).toHaveBeenCalledWith(
+  {
+    userId,
+    tenantId,
+    roleId,
+    systemRole: null,
+  },
+  "fr",
+);
   });
 
   it("transmet une erreur métier au gestionnaire central", async () => {
