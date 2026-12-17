@@ -1,20 +1,26 @@
+import { randomUUID } from "node:crypto";
 
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
+
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { enqueueNotificationEvent } from "../notifications/notification-outbox.service.js";
+
 import { translate } from "../i18n/i18n.service.js";
 import type { SupportedLocale } from "../i18n/i18n.types.js";
+
 import type {
   CreateEnrollmentInput,
   UpdateEnrollmentInput,
 } from "./enrollment.schema.js";
 
+/**
+ * Récupère le rôle applicatif de l'utilisateur authentifié.
+ *
+ * La vérification du tenant empêche l'utilisation
+ * d'un rôle provenant d'un autre tenant.
+ */
 export class EnrollmentService {
-  /**
-   * Récupère le rôle applicatif de l'utilisateur authentifié.
-   * La vérification du tenant empêche l'utilisation
-   * d'un rôle provenant d'un autre tenant.
-   */
   private async getRoleName(
     tenantId: string,
     roleId: string,
@@ -44,8 +50,11 @@ export class EnrollmentService {
    * Crée une inscription dans le tenant courant.
    *
    * Règles :
-   * - TENANT_ADMIN peut inscrire un utilisateur du tenant ;
+   * - TENANT_ADMIN peut inscrire un utilisateur du tenant.
    * - APPRENANT peut uniquement s'inscrire lui-même.
+   *
+   * L'inscription, l'événement LearningPath et l'événement
+   * Notification sont enregistrés dans la même transaction.
    */
   async createEnrollment(
     tenantId: string,
@@ -130,11 +139,25 @@ export class EnrollmentService {
         },
       });
 
+      // Événement existant pour le parcours pédagogique.
       await enqueueLearningPathEvent(tx, {
         tenantId,
         eventType: "ENROLLMENT_ACTIVATED",
         aggregateId: enrollment.id,
         payload: {
+          userId: enrollment.userId,
+          formationId: enrollment.formationId,
+        },
+      });
+
+      // Événement pour le système de notifications.
+      await enqueueNotificationEvent(tx, {
+        tenantId,
+        eventId: randomUUID(),
+        eventType: "ENROLLMENT_ACTIVATED",
+        aggregateId: enrollment.id,
+        payload: {
+          enrollmentId: enrollment.id,
           userId: enrollment.userId,
           formationId: enrollment.formationId,
         },
@@ -146,6 +169,7 @@ export class EnrollmentService {
 
   /**
    * Retourne les inscriptions visibles par l'utilisateur.
+   *
    * Un APPRENANT ne peut consulter que ses propres inscriptions.
    */
   async listEnrollments(
@@ -180,6 +204,7 @@ export class EnrollmentService {
 
   /**
    * Retourne une inscription appartenant au tenant courant.
+   *
    * Un APPRENANT ne peut consulter que ses propres inscriptions.
    */
   async getEnrollmentById(
@@ -219,6 +244,9 @@ export class EnrollmentService {
 
   /**
    * Modifie le statut d'une inscription.
+   *
+   * Une réactivation déclenche un nouvel événement
+   * de notification, avec un nouvel identifiant unique.
    */
   async updateEnrollment(
     tenantId: string,
@@ -264,6 +292,7 @@ export class EnrollmentService {
               ? "ENROLLMENT_CANCELLED"
               : "ENROLLMENT_COMPLETED";
 
+        // Conserver intégralement l'événement LearningPath.
         await enqueueLearningPathEvent(tx, {
           tenantId,
           eventType,
@@ -273,6 +302,22 @@ export class EnrollmentService {
             formationId: enrollment.formationId,
           },
         });
+
+        // Seule la réactivation est traitée actuellement
+        // par le gestionnaire de notifications.
+        if (input.status === "ACTIVE") {
+          await enqueueNotificationEvent(tx, {
+            tenantId,
+            eventId: randomUUID(),
+            eventType: "ENROLLMENT_ACTIVATED",
+            aggregateId: enrollment.id,
+            payload: {
+              enrollmentId: enrollment.id,
+              userId: enrollment.userId,
+              formationId: enrollment.formationId,
+            },
+          });
+        }
       }
 
       return enrollment;
@@ -281,6 +326,11 @@ export class EnrollmentService {
 
   /**
    * Supprime une inscription appartenant au tenant courant.
+   *
+   * Les deux événements sont enregistrés dans la même transaction
+   * que la suppression. Le gestionnaire de notifications pourra
+   * retrouver l'apprenant et la formation à partir des identifiants
+   * conservés dans le payload, même après suppression de l'inscription.
    */
   async deleteEnrollment(
     tenantId: string,
@@ -308,11 +358,25 @@ export class EnrollmentService {
         },
       });
 
+      // Événement existant pour le parcours pédagogique.
       await enqueueLearningPathEvent(tx, {
         tenantId,
         eventType: "ENROLLMENT_DELETED",
         aggregateId: existingEnrollment.id,
         payload: {
+          userId: existingEnrollment.userId,
+          formationId: existingEnrollment.formationId,
+        },
+      });
+
+      // Événement de notification indépendant du LearningPath.
+      await enqueueNotificationEvent(tx, {
+        tenantId,
+        eventId: randomUUID(),
+        eventType: "ENROLLMENT_DELETED",
+        aggregateId: existingEnrollment.id,
+        payload: {
+          enrollmentId: existingEnrollment.id,
           userId: existingEnrollment.userId,
           formationId: existingEnrollment.formationId,
         },

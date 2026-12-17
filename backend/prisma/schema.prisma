@@ -43,6 +43,9 @@ model Tenant {
   // Factures et paiements associés à cette organisation.
   invoices              Invoice[]
   payments              Payment[]
+  notifications         Notification[]
+  notificationTemplates NotificationTemplate[]
+  notificationOutbox    NotificationOutbox[]
 }
 
 model Role {
@@ -79,20 +82,20 @@ model RolePermission {
 }
 
 model User {
-  id                      String                 @id @default(uuid())
+  id                      String                   @id @default(uuid())
   tenantId                String?
   roleId                  String?
   systemRole              SystemRole?
   firstName               String
   lastName                String
-  email                   String                 @unique
+  email                   String                   @unique
   passwordHash            String
-  isActive                Boolean                @default(true)
-  emailVerified           Boolean                @default(false)
+  isActive                Boolean                  @default(true)
+  emailVerified           Boolean                  @default(false)
   // Préférence linguistique personnelle ; null = aucune préférence enregistrée.
-  preferredLocale        AppLocale?
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
+  preferredLocale         AppLocale?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
   enrollments             Enrollment[]
   formations              Formation[]
   sessions                Session[]
@@ -101,11 +104,13 @@ model User {
   aiConversations         AIConversation[]
   aiUsage                 AIUsage[]
   learningPaths           LearningPath[]
-  aiTrainerDrafts         AITrainerDraft[]       @relation("AITrainerDraftCreator")
-  aiTrainerReviewedDrafts AITrainerDraft[]       @relation("AITrainerDraftReviewer")
+  aiTrainerDrafts         AITrainerDraft[]         @relation("AITrainerDraftCreator")
+  aiTrainerReviewedDrafts AITrainerDraft[]         @relation("AITrainerDraftReviewer")
   learningSubscriptions   LearningSubscription[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
   // Factures pédagogiques associées à cet utilisateur.
-  invoices                Invoice[]              @relation("InvoiceBilledUser")
+  invoices                Invoice[]                @relation("InvoiceBilledUser")
 
   tenant               Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   role                 Role?         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
@@ -884,6 +889,112 @@ model PaymentWebhookEvent {
   @@index([status, receivedAt])
 }
 
+model Notification {
+  id         String               @id @default(uuid())
+  tenantId   String?
+  userId     String
+  sourceEventId String?
+  category   NotificationCategory
+  priority   NotificationPriority @default(NORMAL)
+  title      String
+  body       String
+  locale     AppLocale            @default(FR)
+  actionUrl  String?
+  metadata   Json?
+  readAt     DateTime?
+  archivedAt DateTime?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  tenant     Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([tenantId, userId, createdAt])
+  @@index([userId, readAt])
+  @@index([tenantId, category, createdAt])
+  @@unique([sourceEventId, userId])
+}
+
+model NotificationPreference {
+  id        String               @id @default(uuid())
+  userId    String
+  category  NotificationCategory
+  channel   NotificationChannel
+  enabled   Boolean              @default(true)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category, channel])
+  @@index([userId, enabled])
+}
+
+model NotificationTemplate {
+  id              String              @id @default(uuid())
+  tenantId        String?
+  key             String
+  locale          AppLocale
+  channel         NotificationChannel
+  subjectTemplate String?
+  titleTemplate   String
+  bodyTemplate    String
+  version         Int                 @default(1)
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key, locale, channel, version])
+  @@index([tenantId, key, locale, isActive])
+}
+
+model NotificationOutbox {
+  id          String                   @id @default(uuid())
+  tenantId    String?
+  eventId     String                   @unique @default(uuid())
+  eventType   String
+  aggregateId String
+  payload     Json
+  status      NotificationOutboxStatus @default(PENDING)
+  attempts    Int                      @default(0)
+  maxAttempts Int                      @default(5)
+  nextRetryAt DateTime                 @default(now())
+  lockedAt    DateTime?
+  lockedBy    String?
+  processedAt DateTime?
+  lastError   String?
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRetryAt])
+  @@index([tenantId, createdAt])
+  @@index([aggregateId])
+}
+
+model NotificationDelivery {
+  id                String                     @id @default(uuid())
+  notificationId    String
+  channel           NotificationChannel
+  provider          String?
+  status            NotificationDeliveryStatus @default(PENDING)
+  attempts          Int                        @default(0)
+  externalMessageId String?
+  lastError         String?
+  deliveredAt       DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([status, createdAt])
+}
+
 // Langues prises en charge par EDUAI.
 // Les valeurs stockées dans PostgreSQL restent en minuscules.
 enum AppLocale {
@@ -1053,4 +1164,50 @@ enum PaymentWebhookEventStatus {
   PROCESSED
   FAILED
   IGNORED
+}
+
+enum NotificationCategory {
+  COURSE
+  LIVE_SESSION
+  ASSESSMENT
+  RESULT
+  SUBSCRIPTION
+  PAYMENT
+  ACCESS
+  ENROLLMENT
+  CORRECTION
+  VALIDATION
+  REMUNERATION
+  SECURITY
+  ADMINISTRATIVE
+  SYSTEM
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum NotificationChannel {
+  INTERNAL
+  EMAIL
+  PUSH
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  DELIVERED
+  FAILED
+  SKIPPED
 }

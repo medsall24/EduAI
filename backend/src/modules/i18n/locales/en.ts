@@ -728,7 +728,18 @@ certificates: {
     },
   },
 
-
+  notifications: {
+  authenticationRequired: "Authentication is required.",
+  invalidData: "The notification data is invalid.",
+  invalidNotificationId: "The notification identifier is invalid.",
+  invalidPage: "The page number must be a positive integer.",
+  invalidLimit: "The limit must be a positive integer.",
+  limitTooLarge: "The limit must not exceed 100 notifications.",
+  invalidPreferenceEnabled: "The preference value must be a boolean.",
+  emptyPreferences: "The preferences list cannot be empty.",
+  tooManyPreferences: "You cannot define more than 100 preferences.",
+  duplicatePreference: "An identical preference appears more than once.",
+},
 
   validation: {
     required: "This field is required.",

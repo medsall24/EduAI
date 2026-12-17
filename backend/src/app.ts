@@ -24,6 +24,7 @@ import subscriptionRoutes from "./modules/subscriptions/subscriptions/subscripti
 import paymentRoutes from "./modules/subscriptions/payments/payment.routes.js";
 import billingRoutes from "./modules/subscriptions/billing/billing.routes.js";
 import webhookRoutes from "./modules/subscriptions/webhooks/webhook.routes.js";
+import notificationRouter from "./modules/notifications/notification.routes.js";
 
 import { i18nMiddleware } from "./modules/i18n/i18n.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
@@ -130,6 +131,9 @@ app.use("/api/subscriptions/billing", billingRoutes);
 
 // Gestion des abonnements SaaS et Learning.
 app.use("/api/subscriptions", subscriptionRoutes);
+
+// Notifications
+app.use("/api/notifications", notificationRouter);
 
 // Gestionnaire central des erreurs, après les routes.
 app.use(errorHandler);

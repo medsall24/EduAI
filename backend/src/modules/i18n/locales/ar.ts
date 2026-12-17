@@ -727,7 +727,18 @@ certificates: {
     },
   },
 
-
+  notifications: {
+  authenticationRequired: "المصادقة مطلوبة.",
+  invalidData: "بيانات الإشعارات غير صالحة.",
+  invalidNotificationId: "معرّف الإشعار غير صالح.",
+  invalidPage: "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا.",
+  invalidLimit: "يجب أن يكون الحد عددًا صحيحًا موجبًا.",
+  limitTooLarge: "يجب ألا يتجاوز الحد 100 إشعار.",
+  invalidPreferenceEnabled: "يجب أن تكون قيمة التفضيل منطقية.",
+  emptyPreferences: "لا يمكن أن تكون قائمة التفضيلات فارغة.",
+  tooManyPreferences: "لا يمكنك تحديد أكثر من 100 تفضيل.",
+  duplicatePreference: "يوجد تفضيل متطابق أكثر من مرة.",
+},
 
   validation: {
     required: "هذا الحقل مطلوب.",

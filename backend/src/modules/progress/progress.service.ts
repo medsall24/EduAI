@@ -1,7 +1,8 @@
-
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { enqueueNotificationEvent } from "../notifications/notification-outbox.service.js";
 import { translate } from "../i18n/i18n.service.js";
 import type { SupportedLocale } from "../i18n/i18n.types.js";
 import type { UpdateProgressInput } from "./progress.schema.js";
@@ -42,6 +43,10 @@ export class ProgressService {
 
   /**
    * Met à jour la progression d'un apprenant pour une leçon.
+   *
+   * Une notification est mise en file uniquement lors du premier
+   * passage à l'état terminé. Les mises à jour ultérieures ne
+   * génèrent pas de notification répétitive.
    */
   async updateProgress(
     tenantId: string,
@@ -82,6 +87,9 @@ export class ProgressService {
       },
     });
 
+    const newlyCompleted =
+      input.isCompleted && existingProgress?.isCompleted !== true;
+
     const completedAt = input.isCompleted
       ? existingProgress?.completedAt ?? new Date()
       : null;
@@ -117,6 +125,20 @@ export class ProgressService {
           formationId,
         },
       });
+
+      if (newlyCompleted) {
+        await enqueueNotificationEvent(tx, {
+          tenantId,
+          eventId: randomUUID(),
+          eventType: "PROGRESS_UPDATED",
+          aggregateId: progress.id,
+          payload: {
+            userId,
+            formationId,
+            lessonId: input.lessonId,
+          },
+        });
+      }
 
       return progress;
     });

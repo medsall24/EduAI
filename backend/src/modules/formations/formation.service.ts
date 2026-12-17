@@ -1,7 +1,9 @@
 
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { enqueueNotificationEvent } from "../notifications/notification-outbox.service.js";
 import { certificateStorage } from "../certificates/storage/storage.factory.js";
 import type {
   CreateFormationInput,
@@ -292,12 +294,25 @@ export const updateFormation = async (
       },
     });
 
+    // Détecter uniquement le passage vers le statut PUBLISHED.
     if (
       existingFormation.status !== "PUBLISHED" &&
       formation.status === "PUBLISHED"
     ) {
+      // Événement existant : mise à jour du parcours pédagogique IA.
       await enqueueLearningPathEvent(tx, {
         tenantId: currentTenantId,
+        eventType: "FORMATION_PUBLISHED",
+        aggregateId: formation.id,
+        payload: {
+          formationId: formation.id,
+        },
+      });
+
+      // Nouvel événement : notification des apprenants concernés.
+      await enqueueNotificationEvent(tx, {
+        tenantId: currentTenantId,
+        eventId: randomUUID(),
         eventType: "FORMATION_PUBLISHED",
         aggregateId: formation.id,
         payload: {

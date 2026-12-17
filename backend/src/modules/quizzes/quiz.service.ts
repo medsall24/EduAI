@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { translate } from "../i18n/i18n.service.js";
 import type { SupportedLocale } from "../i18n/i18n.types.js";
 import { enqueueLearningPathEvent } from "../ai/learning-path-outbox.service.js";
+import { enqueueNotificationEvent } from "../notifications/notification-outbox.service.js";
 import type {
   CreateOptionInput,
   UpdateOptionInput,
@@ -1211,16 +1214,37 @@ export async function submitQuizAttempt(
       })),
     );
 
-    await enqueueLearningPathEvent(tx, {
-  tenantId,
-  eventType: "QUIZ_SUBMITTED",
-  aggregateId: attemptId,
-  payload: {
-    userId: context.userId,
-    attemptId,
-  },
-});
+    // Persiste les options sélectionnées dans la même transaction
+    // que la finalisation de la tentative.
+    if (answersToCreate.length > 0) {
+      await tx.quizAnswer.createMany({
+        data: answersToCreate,
+      });
+    }
 
+    // Événement existant pour le parcours pédagogique.
+    await enqueueLearningPathEvent(tx, {
+      tenantId,
+      eventType: "QUIZ_SUBMITTED",
+      aggregateId: attemptId,
+      payload: {
+        userId: context.userId,
+        attemptId,
+      },
+    });
+
+    // Événement indépendant pour notifier l'apprenant de son résultat.
+    // Le gestionnaire relira le résultat depuis la base de données.
+    await enqueueNotificationEvent(tx, {
+      tenantId,
+      eventId: randomUUID(),
+      eventType: "QUIZ_SUBMITTED",
+      aggregateId: attemptId,
+      payload: {
+        userId: context.userId,
+        attemptId,
+      },
+    });
 
     return tx.quizAttempt.findFirstOrThrow({
       where: {
