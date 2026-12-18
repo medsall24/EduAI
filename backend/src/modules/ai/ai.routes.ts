@@ -7,7 +7,10 @@ import { authenticate } from "../../middlewares/auth.middleware.js";
 import { requirePermission } from "../../middlewares/permission.middleware.js";
 
 // Limiteur spécifique aux messages envoyés à l'assistant IA.
-import { aiMessageRateLimit } from "../../middlewares/ai-rate-limit.middleware.js";
+import {
+  aiMessageRateLimit,
+  aiTrainerGenerationRateLimit,
+} from "../../middlewares/ai-rate-limit.middleware.js";
 
 // Contrôleurs responsables du traitement des requêtes du module IA.
 import {
@@ -110,6 +113,7 @@ router.post(
   "/trainer/drafts/generate",
   authenticate,
   requirePermission("ai.trainer"),
+  aiTrainerGenerationRateLimit,
   generateTrainerContentController,
 );
 

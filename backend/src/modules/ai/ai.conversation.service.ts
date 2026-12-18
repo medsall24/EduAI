@@ -121,10 +121,23 @@ export async function getConversation(
       tenantId,
       userId: context.userId,
     },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      isArchived: true,
+      createdAt: true,
+      updatedAt: true,
       messages: {
         orderBy: {
           createdAt: "asc",
+        },
+        select: {
+          id: true,
+          role: true,
+          content: true,
+          provider: true,
+          model: true,
+          createdAt: true,
         },
       },
     },
@@ -250,16 +263,11 @@ async function recordAIProviderFailure(
   provider: "gemini" | "openrouter",
   model: string,
   startedAt: number,
-  error: unknown,
   locale: SupportedLocale = DEFAULT_LOCALE,
 ): Promise<never> {
-  const errorMessage =
-    error instanceof Error ? error.message : "Unknown error";
-
-  console.error("[EduAI AI] Provider request failed:", {
-    provider,
-    error: errorMessage,
-  });
+  // Log only a fixed category and provider. Never log user content or
+  // untrusted provider/network exception details.
+  console.error("[EduAI AI] Provider request failed.", { provider });
 
   try {
     await prisma.aIUsage.create({
@@ -342,14 +350,13 @@ export async function sendMessage(
 
   try {
     model = getActiveAIConfig().model;
-  } catch (error: unknown) {
+  } catch {
     return recordAIProviderFailure(
       tenantId,
       context.userId,
       provider,
       "unknown",
       startedAt,
-      error,
       locale,
     );
   }
@@ -384,14 +391,13 @@ export async function sendMessage(
 
   try {
     response = await askAI(messages, getAISystemInstruction(locale));
-  } catch (error: unknown) {
+  } catch {
     return recordAIProviderFailure(
       tenantId,
       context.userId,
       provider,
       model,
       startedAt,
-      error,
       locale,
     );
   }

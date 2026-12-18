@@ -289,6 +289,36 @@ export class CertificateService {
   }
 
   /**
+   * Refuse a stored object key that is not scoped to the certificate's tenant
+   * and identifier. This also protects against an incorrectly associated
+   * database filePath exposing another tenant's PDF.
+   */
+  private static assertCertificateStorageKey(
+    tenantId: string,
+    certificateId: string,
+    filePath: string,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): void {
+    const expectedPrefix = `${tenantId}/${certificateId}/`;
+    const filename = filePath.startsWith(expectedPrefix)
+      ? filePath.slice(expectedPrefix.length)
+      : "";
+
+    if (
+      !filename ||
+      filename.includes("/") ||
+      filename.includes("\\") ||
+      filename === "." ||
+      filename === ".."
+    ) {
+      throw new AppError(
+        404,
+        translate("certificates.certificatePdfNotFound", locale),
+      );
+    }
+  }
+
+  /**
    * Vérifie les droits du validateur sur une formation.
    *
    * Le TENANT_ADMIN peut gérer les certificats de son tenant.
@@ -782,6 +812,13 @@ const pdfBuffer = await CertificatePdfService.generate({
       );
     }
 
+    this.assertCertificateStorageKey(
+      reviewer.tenantId,
+      certificate.id,
+      certificate.filePath,
+      locale,
+    );
+
     // Lecture du PDF depuis le stockage local.
     return certificateStorage.read(certificate.filePath);
   }
@@ -855,6 +892,13 @@ const pdfBuffer = await CertificatePdfService.generate({
         translate("certificates.certificatePdfNotFound", locale),
       );
     }
+
+    this.assertCertificateStorageKey(
+      user.tenantId,
+      certificate.id,
+      certificate.filePath,
+      locale,
+    );
 
     return certificateStorage.read(certificate.filePath);
   }

@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { LearningPathEventType } from "../../generated/prisma/enums.js";
@@ -15,11 +14,20 @@ interface OutboxEvent {
   maxAttempts: number;
 }
 
-type EventHandler = (event: OutboxEvent) => Promise<void>;
+export interface LearningPathWorkerControl {
+  signal: AbortSignal;
+  assertLeaseOwned(): void;
+}
 
-const BATCH_SIZE = 10;
+type EventHandler = (
+  event: OutboxEvent,
+  control: LearningPathWorkerControl,
+) => Promise<void>;
+
+const CLAIM_BATCH_SIZE = 1;
 const POLLING_INTERVAL_MS = 5000;
 const LOCK_TIMEOUT_MINUTES = 2;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 
 const workerId = randomUUID();
 
@@ -28,77 +36,95 @@ let running = false;
 let stopping = false;
 let currentRun: Promise<void> | null = null;
 
-/**
- * Récupère atomiquement les événements disponibles.
- * SKIP LOCKED permet à plusieurs workers de travailler sans conflit.
- */
-
-async function claimEvents(): Promise<OutboxEvent[]> {
-  return prisma.$transaction(async (tx) => {
-    return tx.$queryRaw<OutboxEvent[]>(Prisma.sql`
-      WITH exhausted AS (
-        UPDATE "LearningPathOutbox"
-        SET
-          "status" = 'FAILED',
-          "lockedAt" = NULL,
-          "lockedBy" = NULL,
-          "lastError" = COALESCE(
-            "lastError",
-            'Nombre maximal de tentatives atteint après interruption du worker.'
-          ),
-          "updatedAt" = NOW()
-        WHERE
-          "status" = 'PROCESSING'
-          AND "lockedAt" < NOW() - (${LOCK_TIMEOUT_MINUTES} * INTERVAL '1 minute')
-          AND "attempts" >= "maxAttempts"
-        RETURNING "id"
-      ),
-      candidates AS (
-        SELECT "id"
-        FROM "LearningPathOutbox"
-        WHERE
-          (
-            "status" = 'PENDING'
-            AND "nextRetryAt" <= NOW()
-          )
-          OR
-          (
-            "status" = 'PROCESSING'
-            AND "lockedAt" < NOW() - (${LOCK_TIMEOUT_MINUTES} * INTERVAL '1 minute')
-            AND "attempts" < "maxAttempts"
-          )
-        ORDER BY "createdAt" ASC
-        LIMIT ${BATCH_SIZE}
-        FOR UPDATE SKIP LOCKED
-      )
-      UPDATE "LearningPathOutbox" AS event
-      SET
-        "status" = 'PROCESSING',
-        "lockedAt" = NOW(),
-        "lockedBy" = ${workerId},
-        "attempts" = event."attempts" + 1,
-        "updatedAt" = NOW()
-      FROM candidates
-      WHERE event."id" = candidates."id"
-      RETURNING
-        event."id",
-        event."tenantId",
-        event."eventId",
-        event."eventType",
-        event."aggregateId",
-        event."payload",
-        event."attempts",
-        event."maxAttempts"
-    `);
-  });
+class LeaseLostError extends Error {
+  constructor(eventId: string) {
+    super(`Lease lost for Learning Path event ${eventId}`);
+    this.name = "LeaseLostError";
+  }
 }
 
+/** Atomically claims available rows; SKIP LOCKED lets distinct workers split work. */
+async function claimEvents(): Promise<OutboxEvent[]> {
+  return prisma.$transaction(async (tx) => tx.$queryRaw<OutboxEvent[]>(Prisma.sql`
+    WITH exhausted AS (
+      UPDATE "LearningPathOutbox"
+      SET
+        "status" = 'FAILED',
+        "lockedAt" = NULL,
+        "lockedBy" = NULL,
+        "lastError" = COALESCE(
+          "lastError",
+          'Nombre maximal de tentatives atteint après interruption du worker.'
+        ),
+        "updatedAt" = NOW()
+      WHERE
+        "status" = 'PROCESSING'
+        AND "lockedAt" < NOW() - (${LOCK_TIMEOUT_MINUTES} * INTERVAL '1 minute')
+        AND "attempts" >= "maxAttempts"
+      RETURNING "id"
+    ),
+    candidates AS (
+      SELECT "id"
+      FROM "LearningPathOutbox"
+      WHERE
+        (
+          "status" = 'PENDING'
+          AND "nextRetryAt" <= NOW()
+        )
+        OR
+        (
+          "status" = 'PROCESSING'
+          AND "lockedAt" < NOW() - (${LOCK_TIMEOUT_MINUTES} * INTERVAL '1 minute')
+          AND "attempts" < "maxAttempts"
+        )
+      ORDER BY "createdAt" ASC
+      LIMIT ${CLAIM_BATCH_SIZE}
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE "LearningPathOutbox" AS event
+    SET
+      "status" = 'PROCESSING',
+      "lockedAt" = NOW(),
+      "lockedBy" = ${workerId},
+      "attempts" = event."attempts" + 1,
+      "updatedAt" = NOW()
+    FROM candidates
+    WHERE event."id" = candidates."id"
+    RETURNING
+      event."id",
+      event."tenantId",
+      event."eventId",
+      event."eventType",
+      event."aggregateId",
+      event."payload",
+      event."attempts",
+      event."maxAttempts"
+  `));
+}
 
-/**
- * Marque un événement comme traité.
- */
+async function renewEventLease(event: OutboxEvent): Promise<boolean> {
+  try {
+    const result = await prisma.learningPathOutbox.updateMany({
+      where: {
+        id: event.id,
+        tenantId: event.tenantId,
+        status: "PROCESSING",
+        lockedBy: workerId,
+      },
+      data: { lockedAt: new Date() },
+    });
+    return result.count === 1;
+  } catch (error) {
+    console.error(
+      `[LearningPathOutbox] Erreur de renouvellement du lease ${event.eventId}:`,
+      error,
+    );
+    return false;
+  }
+}
+
 async function markAsProcessed(event: OutboxEvent): Promise<void> {
-  await prisma.learningPathOutbox.updateMany({
+  const result = await prisma.learningPathOutbox.updateMany({
     where: {
       id: event.id,
       tenantId: event.tenantId,
@@ -113,26 +139,16 @@ async function markAsProcessed(event: OutboxEvent): Promise<void> {
       lastError: null,
     },
   });
+
+  if (result.count !== 1) throw new LeaseLostError(event.eventId);
 }
 
-/**
- * Enregistre l'échec et programme une nouvelle tentative.
- */
-async function markAsFailed(
-  event: OutboxEvent,
-  error: unknown,
-): Promise<void> {
-  const message =
-    error instanceof Error ? error.message : "Erreur inconnue";
-
+async function markAsFailed(event: OutboxEvent, error: unknown): Promise<void> {
+  const message = error instanceof Error ? error.message : "Erreur inconnue";
   const permanentFailure = event.attempts >= event.maxAttempts;
+  const delaySeconds = Math.min(2 ** event.attempts * 5, 900);
 
-  const delaySeconds = Math.min(
-    2 ** event.attempts * 5,
-    900,
-  );
-
-  await prisma.learningPathOutbox.updateMany({
+  const result = await prisma.learningPathOutbox.updateMany({
     where: {
       id: event.id,
       tenantId: event.tenantId,
@@ -147,48 +163,86 @@ async function markAsFailed(
       lastError: message.slice(0, 1000),
     },
   });
+
+  if (result.count !== 1) throw new LeaseLostError(event.eventId);
 }
 
-/**
- * Traite un événement indépendamment des autres.
- */
-async function processEvent(
-  event: OutboxEvent,
-  handler: EventHandler,
-): Promise<void> {
+async function processEvent(event: OutboxEvent, handler: EventHandler): Promise<void> {
+  const controller = new AbortController();
+  let leaseLost = false;
+  let heartbeatPromise: Promise<void> | null = null;
+
+  const markLeaseLost = (): void => {
+    if (leaseLost) return;
+    leaseLost = true;
+    controller.abort(new LeaseLostError(event.eventId));
+    console.warn(`[LearningPathOutbox] Lease perdu pour l'événement ${event.eventId}.`);
+  };
+
+  const heartbeatTimer = setInterval(() => {
+    if (heartbeatPromise || leaseLost) return;
+
+    heartbeatPromise = renewEventLease(event)
+      .then((renewed) => {
+        if (!renewed) markLeaseLost();
+      })
+      .finally(() => {
+        heartbeatPromise = null;
+      });
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.unref();
+
+  const control: LearningPathWorkerControl = {
+    signal: controller.signal,
+    assertLeaseOwned() {
+      if (leaseLost) throw new LeaseLostError(event.eventId);
+    },
+  };
+
   try {
-    await handler(event);
+    control.assertLeaseOwned();
+    await handler(event, control);
+
+    clearInterval(heartbeatTimer);
+    if (heartbeatPromise) await heartbeatPromise;
+    control.assertLeaseOwned();
     await markAsProcessed(event);
   } catch (error) {
-    console.error(
-      `[LearningPathOutbox] Échec événement ${event.eventId}:`,
-      error,
-    );
+    clearInterval(heartbeatTimer);
+    if (heartbeatPromise) await heartbeatPromise;
 
+    if (leaseLost || error instanceof LeaseLostError) {
+      console.warn(`[LearningPathOutbox] Traitement abandonné après perte du lease ${event.eventId}.`);
+      return;
+    }
+
+    console.error(`[LearningPathOutbox] Échec événement ${event.eventId}:`, error);
     try {
       await markAsFailed(event, error);
     } catch (updateError) {
-      console.error(
-        `[LearningPathOutbox] Impossible d'enregistrer l'échec ${event.eventId}:`,
-        updateError,
-      );
+      if (updateError instanceof LeaseLostError) {
+        console.warn(`[LearningPathOutbox] Échec non enregistré : lease perdu ${event.eventId}.`);
+      } else {
+        console.error(`[LearningPathOutbox] Impossible d'enregistrer l'échec ${event.eventId}:`, updateError);
+      }
     }
+  } finally {
+    clearInterval(heartbeatTimer);
+    if (heartbeatPromise) await heartbeatPromise;
   }
 }
 
-/**
- * Exécute un cycle de traitement.
- */
 async function runCycle(handler: EventHandler): Promise<void> {
   if (running || stopping) return;
-
   running = true;
 
   try {
-    const events = await claimEvents();
-
-   for (const event of events) {
-         await processEvent(event, handler);
+    // Claim one row at a time so later events never wait on an expiring lease.
+    // Keep the existing sequential handler order within this worker instance.
+    while (!stopping) {
+      const [event] = await claimEvents();
+      if (!event) break;
+      await processEvent(event, handler);
     }
   } catch (error) {
     console.error("[LearningPathOutbox] Erreur du worker:", error);
@@ -197,45 +251,29 @@ async function runCycle(handler: EventHandler): Promise<void> {
   }
 }
 
-/**
- * Démarre le worker avec un traitement immédiat,
- * puis un cycle périodique.
- */
-export function startLearningPathOutboxWorker(
-  handler: EventHandler,
-): void {
+export function startLearningPathOutboxWorker(handler: EventHandler): void {
   if (timer || stopping) return;
 
   console.log(`[LearningPathOutbox] Worker démarré: ${workerId}`);
-
   const execute = (): void => {
-    if (currentRun) return;
-
+    if (currentRun || stopping) return;
     currentRun = runCycle(handler).finally(() => {
       currentRun = null;
     });
   };
 
   execute();
-
   timer = setInterval(execute, POLLING_INTERVAL_MS);
   timer.unref();
 }
 
-/**
- * Arrête le worker proprement et attend le cycle en cours.
- */
+/** Stops new polling and drains active events; their leases stay renewed until completion. */
 export async function stopLearningPathOutboxWorker(): Promise<void> {
   stopping = true;
-
   if (timer) {
     clearInterval(timer);
     timer = null;
   }
-
-  if (currentRun) {
-    await currentRun;
-  }
-
+  if (currentRun) await currentRun;
   console.log("[LearningPathOutbox] Worker arrêté.");
 }

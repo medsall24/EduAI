@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { authenticate } from "../../middlewares/auth.middleware.js";
+import { requireSuperAdmin } from "../../middlewares/require-super-admin.middleware.js";
 import { NotificationController } from "./notification.controller.js";
 
 /**
@@ -14,6 +15,19 @@ const notificationController = new NotificationController();
 
 // Toutes les routes du module exigent un utilisateur authentifié.
 notificationRouter.use(authenticate);
+
+// Operations de monitoring et de reprise réservées à l'administration plateforme.
+notificationRouter.get(
+  "/outbox/monitoring",
+  requireSuperAdmin,
+  notificationController.getOutboxMonitoring.bind(notificationController),
+);
+
+notificationRouter.post(
+  "/outbox/:id/redrive",
+  requireSuperAdmin,
+  notificationController.redriveOutboxEvent.bind(notificationController),
+);
 
 /**
  * Consultation des notifications.

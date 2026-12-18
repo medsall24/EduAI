@@ -1250,6 +1250,19 @@ expect(result).toMatchObject({
       expect(mocks.certificateStorageRead).not.toHaveBeenCalled();
     });
 
+    it("should reject a PDF key outside the certificate tenant and identifier scope", async () => {
+      mocks.certificateFindFirst.mockResolvedValue({
+        ...issuedCertificate,
+        filePath: `99999999-9999-4999-8999-999999999999/${certificateId}/certificate.pdf`,
+      });
+
+      await expect(
+        CertificateService.downloadCertificate(trainerContext, certificateId),
+      ).rejects.toMatchObject({ statusCode: 404 });
+
+      expect(mocks.certificateStorageRead).not.toHaveBeenCalled();
+    });
+
     it("should reject a trainer who does not own the formation", async () => {
       mocks.certificateFindFirst.mockResolvedValue(issuedCertificate);
       mocks.formationFindFirst.mockResolvedValue({
@@ -1434,6 +1447,22 @@ describe("downloadOwnCertificate", () => {
     ).rejects.toMatchObject({
       statusCode: 404,
     });
+
+    expect(mocks.certificateStorageRead).not.toHaveBeenCalled();
+  });
+
+  it("should reject a PDF key outside the apprentice certificate tenant and identifier scope", async () => {
+    mocks.roleFindFirst.mockResolvedValue({
+      name: "APPRENANT",
+    });
+    mocks.certificateFindFirst.mockResolvedValue({
+      ...issuedCertificate,
+      filePath: `99999999-9999-4999-8999-999999999999/${certificateId}/certificate.pdf`,
+    });
+
+    await expect(
+      CertificateService.downloadOwnCertificate(learnerContext, certificateId),
+    ).rejects.toMatchObject({ statusCode: 404 });
 
     expect(mocks.certificateStorageRead).not.toHaveBeenCalled();
   });

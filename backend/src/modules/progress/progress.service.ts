@@ -98,7 +98,10 @@ export class ProgressService {
       const progress = existingProgress
         ? await tx.progress.update({
             where: {
-              id: existingProgress.id,
+              tenantId_id: {
+                tenantId,
+                id: existingProgress.id,
+              },
             },
             data: {
               isCompleted: input.isCompleted,

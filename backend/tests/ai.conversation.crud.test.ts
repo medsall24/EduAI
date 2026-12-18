@@ -138,6 +138,22 @@ describe("AI conversation service — opérations CRUD", () => {
           }),
         }),
       );
+      expect(conversationFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            messages: expect.objectContaining({
+              select: {
+                id: true,
+                role: true,
+                content: true,
+                provider: true,
+                model: true,
+                createdAt: true,
+              },
+            }),
+          }),
+        }),
+      );
     });
 
     it("refuse l'accès à une conversation inexistante ou étrangère", async () => {

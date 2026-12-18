@@ -33,6 +33,7 @@ const POLLING_INTERVAL_MS = 5000;
 const LOCK_TIMEOUT_MINUTES = 2;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_RETRY_DELAY_SECONDS = 900;
+export const NOTIFICATION_OUTBOX_LOCK_TIMEOUT_MS = LOCK_TIMEOUT_MINUTES * 60_000;
 
 /**
  * Identifiant unique de cette instance du Worker.
@@ -46,6 +47,33 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let running = false;
 let stopping = false;
 let currentRun: Promise<void> | null = null;
+
+const workerMetrics = {
+  startedAt: null as Date | null,
+  lastPollStartedAt: null as Date | null,
+  lastPollCompletedAt: null as Date | null,
+  lastPollError: null as string | null,
+  lastClaimCount: 0,
+  lastEventId: null as string | null,
+  lastEventStartedAt: null as Date | null,
+  lastEventCompletedAt: null as Date | null,
+  lastEventOutcome: null as "PROCESSED" | "RETRY_SCHEDULED" | "FAILED" | "LEASE_LOST" | null,
+  processedCount: 0,
+  retryCount: 0,
+  failedCount: 0,
+  leaseLostCount: 0,
+  lastError: null as string | null,
+};
+
+export function getNotificationOutboxWorkerMetrics() {
+  return {
+    workerId,
+    state: stopping
+      ? currentRun ? "STOPPING" as const : "STOPPED" as const
+      : timer ? "RUNNING" as const : "STOPPED" as const,
+    ...workerMetrics,
+  };
+}
 
 /**
  * Récupère atomiquement les événements disponibles.
@@ -140,6 +168,7 @@ async function renewEventLock(
     const result = await prisma.notificationOutbox.updateMany({
       where: {
         id: event.id,
+        tenantId: event.tenantId,
         status: "PROCESSING",
         lockedBy: workerId,
       },
@@ -174,6 +203,7 @@ async function markAsProcessed(
   const result = await prisma.notificationOutbox.updateMany({
     where: {
       id: event.id,
+      tenantId: event.tenantId,
       status: "PROCESSING",
       lockedBy: workerId,
     },
@@ -202,7 +232,7 @@ async function markAsProcessed(
 async function markAsFailed(
   event: NotificationOutboxEvent,
   error: unknown,
-): Promise<void> {
+): Promise<"RETRY_SCHEDULED" | "FAILED" | "LEASE_LOST"> {
   const message =
     error instanceof Error
       ? error.message
@@ -219,6 +249,7 @@ async function markAsFailed(
   const result = await prisma.notificationOutbox.updateMany({
     where: {
       id: event.id,
+      tenantId: event.tenantId,
       status: "PROCESSING",
       lockedBy: workerId,
     },
@@ -237,7 +268,10 @@ async function markAsFailed(
     console.warn(
       `[NotificationOutbox] Impossible de modifier l'événement ${event.eventId} : verrou perdu ou événement déjà repris.`,
     );
+    return "LEASE_LOST";
   }
+
+  return permanentFailure ? "FAILED" : "RETRY_SCHEDULED";
 }
 
 /**
@@ -251,7 +285,10 @@ async function processEvent(
   handler: NotificationEventHandler,
 ): Promise<void> {
   let leaseLost = false;
+  let leaseLossCounted = false;
   let heartbeatPromise: Promise<void> | null = null;
+  workerMetrics.lastEventId = event.eventId;
+  workerMetrics.lastEventStartedAt = new Date();
 
   const heartbeatTimer = setInterval(() => {
     if (heartbeatPromise || leaseLost) {
@@ -292,14 +329,27 @@ async function processEvent(
     }
 
     await markAsProcessed(event);
+    workerMetrics.processedCount += 1;
+    workerMetrics.lastEventOutcome = "PROCESSED";
+    workerMetrics.lastError = null;
   } catch (error) {
     console.error(
       `[NotificationOutbox] Échec événement ${event.eventId}:`,
       error,
     );
+    workerMetrics.lastError = error instanceof Error
+      ? error.message.slice(0, 1000)
+      : "Unknown notification handler failure";
 
     try {
-      await markAsFailed(event, error);
+      const outcome = await markAsFailed(event, error);
+      workerMetrics.lastEventOutcome = outcome;
+      if (outcome === "RETRY_SCHEDULED") workerMetrics.retryCount += 1;
+      if (outcome === "FAILED") workerMetrics.failedCount += 1;
+      if (outcome === "LEASE_LOST") {
+        workerMetrics.leaseLostCount += 1;
+        leaseLossCounted = true;
+      }
     } catch (updateError) {
       console.error(
         `[NotificationOutbox] Impossible d'enregistrer l'échec ${event.eventId}:`,
@@ -313,6 +363,11 @@ async function processEvent(
     if (heartbeatPromise) {
       await heartbeatPromise;
     }
+    if (leaseLost && !leaseLossCounted) {
+      workerMetrics.leaseLostCount += 1;
+      workerMetrics.lastEventOutcome = "LEASE_LOST";
+    }
+    workerMetrics.lastEventCompletedAt = new Date();
   }
 }
 
@@ -333,20 +388,27 @@ async function runCycle(
   }
 
   running = true;
+  workerMetrics.lastPollStartedAt = new Date();
 
   try {
     const events = await claimEvents();
+    workerMetrics.lastClaimCount = events.length;
 
     for (const event of events) {
       await processEvent(event, handler);
     }
   } catch (error) {
+    workerMetrics.lastPollError = error instanceof Error
+      ? error.message.slice(0, 1000)
+      : "Unknown notification worker error";
+    workerMetrics.lastError = workerMetrics.lastPollError;
     console.error(
       "[NotificationOutbox] Erreur du Worker :",
       error,
     );
   } finally {
     running = false;
+    workerMetrics.lastPollCompletedAt = new Date();
   }
 }
 
@@ -366,6 +428,8 @@ export function startNotificationOutboxWorker(
   console.log(
     `[NotificationOutbox] Worker démarré : ${workerId}`,
   );
+  workerMetrics.startedAt = new Date();
+  workerMetrics.lastPollError = null;
 
   const execute = (): void => {
     if (currentRun || stopping) {

@@ -1,5 +1,5 @@
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   conversationFindFirst,
@@ -62,6 +62,10 @@ const context = {
 const conversationId = "44444444-4444-4444-8444-444444444444";
 
 describe("AI conversation service", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -97,6 +101,8 @@ describe("AI conversation service", () => {
   });
 
   it("enregistre un échec et renvoie une erreur contrôlée si le fournisseur échoue", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
     await expect(
       sendMessage(context, conversationId, {
         content: "Explique les variables en programmation.",
@@ -119,6 +125,14 @@ describe("AI conversation service", () => {
     });
 
     expect(conversationUpdate).not.toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(
+      "[EduAI AI] Provider request failed.",
+      { provider: "gemini" },
+    );
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain(
+      "Détail interne simulé du fournisseur",
+    );
+    errorLog.mockRestore();
   });
 
   it("conserve l'erreur contrôlée si la journalisation de l'échec échoue", async () => {
@@ -222,6 +236,28 @@ describe("AI conversation service", () => {
     });
 
     expect(conversationUpdate).toHaveBeenCalledOnce();
+
+    expect(messageFindMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: context.tenantId,
+        conversationId,
+        role: { in: ["USER", "ASSISTANT"] },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { role: true, content: true },
+    });
+    expect(askAI).toHaveBeenCalledWith(
+      [
+        {
+          role: "user",
+          content: "Explique les variables en programmation.",
+        },
+      ],
+      expect.any(String),
+    );
+    expect(JSON.stringify(askAI.mock.calls)).not.toContain(context.userId);
+    expect(JSON.stringify(askAI.mock.calls)).not.toContain(context.tenantId);
   });
 
   it("refuse d'envoyer un message si la conversation est inaccessible", async () => {

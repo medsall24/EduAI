@@ -22,6 +22,15 @@ import {
 } from "./notification.preference.service.js";
 
 import {
+  getNotificationOutboxMonitoring,
+  redriveFailedNotificationOutboxEvent,
+} from "./notification-outbox.admin.service.js";
+import {
+  notificationOutboxAdminParamsSchema,
+  redriveNotificationOutboxSchema,
+} from "./notification-outbox.admin.schema.js";
+
+import {
   getArchiveNotificationSchema,
   getListNotificationsSchema,
   getMarkNotificationReadSchema,
@@ -61,6 +70,42 @@ export class NotificationController {
       tenantId: req.user.tenantId ?? null,
       locale,
     };
+  }
+
+  async getOutboxMonitoring(
+    _req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const data = await getNotificationOutboxMonitoring();
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async redriveOutboxEvent(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const auth = this.getAuthenticatedUser(req, res);
+      const params = notificationOutboxAdminParamsSchema.safeParse(req.params);
+      const body = redriveNotificationOutboxSchema.safeParse(req.body);
+      if (!params.success || !body.success) {
+        throw new AppError(400, "Invalid notification outbox redrive request");
+      }
+
+      const result = await redriveFailedNotificationOutboxEvent(
+        params.data.id,
+        auth.userId,
+      );
+      res.status(202).json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
   }
 
   /**

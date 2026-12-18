@@ -153,7 +153,9 @@ describe("AI service", () => {
 
     await expect(
       askAI([{ role: "user", content: "Bonjour" }]),
-    ).rejects.toThrow("Gemini API error (429): Quota dépassé");
+    ).rejects.toMatchObject({
+      message: "Gemini API request failed (HTTP 429).",
+    });
   });
 
   it("refuse une réponse Gemini vide", async () => {
@@ -309,9 +311,9 @@ describe("AI service", () => {
 
     await expect(
       askAI([{ role: "user", content: "Bonjour" }]),
-    ).rejects.toThrow(
-      "OpenRouter API error (503): Modèle indisponible",
-    );
+    ).rejects.toMatchObject({
+      message: "OpenRouter API request failed (HTTP 503).",
+    });
   });
 
   it("refuse une réponse OpenRouter vide", async () => {
@@ -413,7 +415,7 @@ it("propage une erreur lorsque la requête Gemini dépasse le délai autorisé",
 
   await expect(
     askAI([{ role: "user", content: "Bonjour" }]),
-  ).rejects.toThrow("The operation was aborted due to timeout");
+  ).rejects.toThrow("AI provider request timed out or is unavailable.");
 
   expect(mockFetch).toHaveBeenCalledOnce();
 });
@@ -436,7 +438,7 @@ it("propage une erreur lorsque la requête OpenRouter dépasse le délai autoris
 
   await expect(
     askAI([{ role: "user", content: "Bonjour" }]),
-  ).rejects.toThrow("The operation was aborted due to timeout");
+  ).rejects.toThrow("AI provider request timed out or is unavailable.");
 
   expect(mockFetch).toHaveBeenCalledOnce();
 });

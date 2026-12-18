@@ -26,6 +26,12 @@ export const requirePermission = (
 
       // Le SUPER_ADMIN dispose d'un accès global.
       if (req.user.systemRole === "SUPER_ADMIN") {
+        if (req.user.tenantId !== null || req.user.roleId !== null) {
+          throw new AppError(
+            403,
+            "Invalid platform administrator context",
+          );
+        }
         next();
         return;
       }

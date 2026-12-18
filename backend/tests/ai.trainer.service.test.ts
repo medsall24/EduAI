@@ -204,6 +204,12 @@ describe("AI trainer service", () => {
 
     expect(askAIMock).toHaveBeenCalledOnce();
 
+    const providerInput = JSON.stringify(askAIMock.mock.calls[0]);
+    expect(providerInput).toContain("Créer un quiz sur JavaScript.");
+    expect(providerInput).not.toContain(context.userId);
+    expect(providerInput).not.toContain(context.tenantId);
+    expect(providerInput).not.toContain(formationId);
+
     expect(draftCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

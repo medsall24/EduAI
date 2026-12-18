@@ -7,6 +7,7 @@ import {
   DEFAULT_LOCALE,
   type SupportedLocale,
 } from "../i18n/i18n.types.js";
+import type { LearningPathWorkerControl } from "./learning-path-outbox.worker.js";
 
 export type LearningPathContext = {
   userId: string;
@@ -89,9 +90,12 @@ export async function generateLearningPath(
   context: LearningPathContext,
   formationId: string,
   locale: SupportedLocale = DEFAULT_LOCALE,
+  control?: Pick<LearningPathWorkerControl, "assertLeaseOwned">,
 ) {
+  control?.assertLeaseOwned();
   const tenantId = ensureTenantContext(context, locale);
   await ensureLearner(context, tenantId, locale);
+  control?.assertLeaseOwned();
 
   if (!formationId) {
     throw new AppError(
@@ -192,7 +196,7 @@ export async function generateLearningPath(
 
     if (existingPath) {
       if (existingPath.status === "ARCHIVED") {
-        return tx.learningPath.update({
+        const restored = await tx.learningPath.update({
           where: {
             id: existingPath.id,
           },
@@ -214,8 +218,11 @@ export async function generateLearningPath(
             },
           },
         });
+        control?.assertLeaseOwned();
+        return restored;
       }
 
+      control?.assertLeaseOwned();
       return existingPath;
     }
 
@@ -291,6 +298,7 @@ export async function generateLearningPath(
       },
     });
 
+    control?.assertLeaseOwned();
     return createdPath;
   });
 }
@@ -306,9 +314,12 @@ export async function adaptLearningPath(
     allowCompletedEnrollment?: boolean;
   } = {},
   locale: SupportedLocale = DEFAULT_LOCALE,
+  control?: Pick<LearningPathWorkerControl, "assertLeaseOwned">,
 ) {
+  control?.assertLeaseOwned();
   const tenantId = ensureTenantContext(context, locale);
   await ensureLearner(context, tenantId, locale);
+  control?.assertLeaseOwned();
 
   return prisma.$transaction(async (tx) => {
     const enrollment = await tx.enrollment.findFirst({
@@ -588,7 +599,7 @@ export async function adaptLearningPath(
       },
     });
 
-    return tx.learningPath.findFirstOrThrow({
+    const updatedPath = await tx.learningPath.findFirstOrThrow({
       where: {
         tenantId,
         id: path.id,
@@ -607,6 +618,8 @@ export async function adaptLearningPath(
         },
       },
     });
+    control?.assertLeaseOwned();
+    return updatedPath;
   });
 }
 
@@ -619,7 +632,9 @@ export async function archiveLearningPath(
   userId: string,
   formationId: string,
   locale: SupportedLocale = DEFAULT_LOCALE,
+  control?: Pick<LearningPathWorkerControl, "assertLeaseOwned">,
 ): Promise<void> {
+  control?.assertLeaseOwned();
   if (!tenantId || !userId || !formationId) {
     throw new AppError(
       400,
@@ -642,6 +657,7 @@ export async function archiveLearningPath(
       completedAt: null,
     },
   });
+  control?.assertLeaseOwned();
 }
 
 /**
@@ -655,7 +671,9 @@ export async function addQuizRevision(
   userId: string,
   attemptId: string,
   locale: SupportedLocale = DEFAULT_LOCALE,
+  control?: Pick<LearningPathWorkerControl, "assertLeaseOwned">,
 ): Promise<void> {
+  control?.assertLeaseOwned();
   if (!tenantId || !userId || !attemptId) {
     throw new AppError(
       400,
@@ -806,6 +824,7 @@ export async function addQuizRevision(
           lastAdaptedAt: new Date(),
         },
       });
+      control?.assertLeaseOwned();
     });
   } catch (error) {
     // La transaction est terminée et annulée en cas d'erreur.

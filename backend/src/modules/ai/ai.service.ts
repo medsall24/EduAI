@@ -70,10 +70,16 @@ async function fetchWithTimeout(
   url: string,
   options: RequestInit,
 ): Promise<Response> {
-  return fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    // Do not propagate network or timeout exception details into application
+    // logs or API error handling; runtimes may attach request metadata.
+    throw new Error("AI provider request timed out or is unavailable.");
+  }
 }
 
 /**
@@ -133,11 +139,8 @@ async function askGemini(
   }
 
   if (!response.ok) {
-    throw new Error(
-      `Gemini API error (${response.status}): ${
-        data.error?.message ?? "Request failed"
-      }`,
-    );
+    // Provider error bodies are untrusted and may echo sensitive request data.
+    throw new Error(`Gemini API request failed (HTTP ${response.status}).`);
   }
 
   const content = data.candidates?.[0]?.content?.parts
@@ -218,11 +221,8 @@ async function askOpenRouter(
   }
 
   if (!response.ok) {
-    throw new Error(
-      `OpenRouter API error (${response.status}): ${
-        data.error?.message ?? "Request failed"
-      }`,
-    );
+    // Provider error bodies are untrusted and may echo sensitive request data.
+    throw new Error(`OpenRouter API request failed (HTTP ${response.status}).`);
   }
 
   const rawContent = data.choices?.[0]?.message?.content;

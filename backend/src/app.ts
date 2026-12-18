@@ -2,7 +2,6 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
 
 import authRoutes from "./modules/auth/auth.routes.js";
 import enrollmentRoutes from "./modules/enrollment/enrollment.routes.js";
@@ -25,11 +24,16 @@ import paymentRoutes from "./modules/subscriptions/payments/payment.routes.js";
 import billingRoutes from "./modules/subscriptions/billing/billing.routes.js";
 import webhookRoutes from "./modules/subscriptions/webhooks/webhook.routes.js";
 import notificationRouter from "./modules/notifications/notification.routes.js";
+import tenantRoutes from "./modules/tenants/tenant.routes.js";
 
 import { i18nMiddleware } from "./modules/i18n/i18n.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
+import { createRateLimiter, getTrustProxySetting } from "./middlewares/rate-limit-store.js";
 
 const app = express();
+
+// Seuls les proxies de confiance explicitement déclarés sont pris en compte.
+app.set("trust proxy", getTrustProxySetting());
 
 // Sécurité des en-têtes HTTP.
 app.use(helmet());
@@ -67,12 +71,12 @@ app.use(express.json({ limit: "1mb" }));
 
 // Limitation générale du nombre de requêtes.
 app.use(
-  rateLimit({
+  createRateLimiter("api-global", {
     windowMs: 15 * 60 * 1000,
     limit: 300,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-  }),
+  }, "open"),
 );
 
 // Route de santé.
@@ -88,6 +92,9 @@ app.use("/api/auth", authRoutes);
 
 // Routes de gestion des utilisateurs.
 app.use("/api/users", userRoutes);
+
+// Provisionnement des organisations et acceptation/révocation des invitations.
+app.use("/api/tenants", tenantRoutes);
 
 // Routes liées aux inscriptions aux formations.
 app.use("/api/enrollments", enrollmentRoutes);

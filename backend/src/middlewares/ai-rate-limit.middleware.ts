@@ -1,7 +1,9 @@
 ﻿import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
+import { createRateLimiter } from "./rate-limit-store.js";
+
 // Limiteur spécifique aux messages envoyés à l'assistant pédagogique IA.
-export const aiMessageRateLimit = rateLimit({
+export const aiMessageRateLimit = createRateLimiter("ai-message", {
   // Définit la durée de la fenêtre de limitation : une minute.
   windowMs: 60 * 1000,
 
@@ -36,3 +38,27 @@ export const aiMessageRateLimit = rateLimit({
       "Trop de messages envoyés à l'assistant IA. Veuillez réessayer dans une minute.",
   },
 });
+
+// Dedicated protection for the trainer generation endpoint, which invokes an
+// external model and therefore has a direct provider cost.
+export const aiTrainerGenerationRateLimit = createRateLimiter(
+  "ai-trainer-generation",
+  {
+    windowMs: 60 * 1000,
+    limit: 10,
+    keyGenerator: (req) => {
+      const user = req.user;
+      if (!user) {
+        return ipKeyGenerator(req.ip ?? "unknown");
+      }
+      return `${user.tenantId ?? "system"}:${user.userId}`;
+    },
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message:
+        "Trop de générations IA. Veuillez réessayer dans une minute.",
+    },
+  },
+);

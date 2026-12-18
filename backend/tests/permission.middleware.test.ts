@@ -1,4 +1,6 @@
 
+/// <reference path="../src/types/express.d.ts" />
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 
@@ -70,6 +72,24 @@ describe("requirePermission middleware", () => {
     expect(next).toHaveBeenCalledOnce();
     expect(rolePermissionFindFirst).not.toHaveBeenCalled();
     expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { tenantId, roleId: null },
+    { tenantId: null, roleId },
+  ])("refuse un SUPER_ADMIN avec un contexte tenant incohérent", async (context) => {
+    const { req, res, next } = createMocks({
+      userId: "33333333-3333-4333-8333-333333333333",
+      ...context,
+      systemRole: "SUPER_ADMIN",
+    });
+
+    await requirePermission("ai.chat")(req, res, next);
+
+    expect(rolePermissionFindFirst).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 403 }),
+    );
   });
 
   it("renvoie 403 si le tenant ou le rôle manque", async () => {

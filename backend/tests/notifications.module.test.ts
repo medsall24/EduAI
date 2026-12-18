@@ -107,6 +107,7 @@ import {
 } from "../src/modules/notifications/notification-outbox.service.js";
 
 import {
+  getNotificationOutboxWorkerMetrics,
   startNotificationOutboxWorker,
   stopNotificationOutboxWorker,
 } from "../src/modules/notifications/notification-outbox.worker.js";
@@ -2271,6 +2272,14 @@ describe("NotificationOutboxWorker", () => {
     await stopNotificationOutboxWorker();
 
     expect(prismaMock.$transaction).toHaveBeenCalled();
+    expect(getNotificationOutboxWorkerMetrics()).toMatchObject({
+      lastClaimCount: 3,
+      processedCount: 1,
+      retryCount: 1,
+      failedCount: 1,
+      lastPollCompletedAt: expect.any(Date),
+      lastEventCompletedAt: expect.any(Date),
+    });
     expect(errorSpy).toHaveBeenCalledTimes(2);
     expect(logSpy).toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
@@ -2777,12 +2786,12 @@ describe("NotificationController et NotificationRoutes", () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
-  it("déclare exactement huit routes HTTP", () => {
+  it("déclare exactement dix routes HTTP", () => {
     const routes = (notificationRouter as unknown as {
       stack: Array<{ route?: unknown }>;
     }).stack.filter((layer) => layer.route);
 
-    expect(routes).toHaveLength(8);
+    expect(routes).toHaveLength(10);
   });
 
   it("protège le routeur avec le middleware authenticate", () => {

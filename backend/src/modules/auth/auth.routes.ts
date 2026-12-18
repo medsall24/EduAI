@@ -1,11 +1,11 @@
 
 import { Router, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
 
 import { AuthController } from "./auth.controller.js";
 
 import { translate } from "../i18n/i18n.service.js";
 import { normalizeLocale } from "../i18n/i18n.config.js";
+import { createRateLimiter } from "../../middlewares/rate-limit-store.js";
 
 const router = Router();
 const authController = new AuthController();
@@ -32,7 +32,7 @@ function rateLimitHandler(_req: Request, res: Response): void {
  * Protection contre les tentatives répétées de connexion.
  * Seules les tentatives échouées sont comptabilisées.
  */
-const loginLimiter = rateLimit({
+const loginLimiter = createRateLimiter("auth-login", {
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: "draft-8",
@@ -44,7 +44,7 @@ const loginLimiter = rateLimit({
 /**
  * Protection contre les inscriptions automatisées.
  */
-const registerLimiter = rateLimit({
+const registerLimiter = createRateLimiter("auth-register", {
   windowMs: 60 * 60 * 1000,
   limit: 5,
   standardHeaders: "draft-8",
@@ -56,7 +56,7 @@ const registerLimiter = rateLimit({
  * Protection contre les demandes abusives de renouvellement.
  * Seules les requêtes échouées sont comptabilisées.
  */
-const refreshLimiter = rateLimit({
+const refreshLimiter = createRateLimiter("auth-refresh", {
   windowMs: 15 * 60 * 1000,
   limit: 30,
   standardHeaders: "draft-8",

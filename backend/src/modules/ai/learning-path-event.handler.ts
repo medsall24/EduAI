@@ -14,6 +14,8 @@ import {
   generateLearningPath,
 } from "./learning-path.service.js";
 
+import type { LearningPathWorkerControl } from "./learning-path-outbox.worker.js";
+
 /**
  * Récupère le rôle réel d'un apprenant actif dans son tenant.
  */
@@ -86,6 +88,7 @@ async function generatePathsForPublishedFormation(
   tenantId: string,
   formationId: string,
   locale: SupportedLocale,
+  control?: LearningPathWorkerControl,
 ): Promise<void> {
   const formation = await prisma.formation.findFirst({
     where: {
@@ -123,6 +126,8 @@ async function generatePathsForPublishedFormation(
   }
 
   for (const enrollment of formation.enrollments) {
+    control?.assertLeaseOwned();
+
     if (
       !enrollment.user.roleId ||
       enrollment.user.systemRole === "SUPER_ADMIN"
@@ -139,7 +144,9 @@ async function generatePathsForPublishedFormation(
       },
       formationId,
       locale,
+      control,
     );
+    control?.assertLeaseOwned();
   }
 }
 
@@ -171,7 +178,9 @@ type LearningPathEvent = {
  */
 export async function handleLearningPathEvent(
   event: LearningPathEvent,
+  control?: LearningPathWorkerControl,
 ): Promise<void> {
+  control?.assertLeaseOwned();
   const parsed = eventPayloadSchema.safeParse(event.payload);
 
   if (!parsed.success) {
@@ -210,21 +219,26 @@ export async function handleLearningPathEvent(
       ) {
         return;
       }
+      control?.assertLeaseOwned();
 
+      const roleId = await getLearnerRoleId(
+        event.tenantId,
+        userId,
+        locale,
+      );
+      control?.assertLeaseOwned();
       await generateLearningPath(
         {
           userId,
           tenantId: event.tenantId,
-          roleId: await getLearnerRoleId(
-            event.tenantId,
-            userId,
-            locale,
-          ),
+          roleId,
           systemRole: null,
         },
         formationId,
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }
@@ -239,21 +253,21 @@ export async function handleLearningPathEvent(
         );
       }
 
+      const roleId = await getLearnerRoleId(event.tenantId, userId, locale);
+      control?.assertLeaseOwned();
       await adaptLearningPath(
         {
           userId,
           tenantId: event.tenantId,
-          roleId: await getLearnerRoleId(
-            event.tenantId,
-            userId,
-            locale,
-          ),
+          roleId,
           systemRole: null,
         },
         formationId,
         {},
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }
@@ -273,7 +287,9 @@ export async function handleLearningPathEvent(
         userId,
         attemptId,
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }
@@ -298,13 +314,16 @@ export async function handleLearningPathEvent(
       ) {
         return;
       }
+      control?.assertLeaseOwned();
 
       await archiveLearningPath(
         event.tenantId,
         userId,
         formationId,
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }
@@ -319,15 +338,13 @@ export async function handleLearningPathEvent(
         );
       }
 
+      const roleId = await getLearnerRoleId(event.tenantId, userId, locale);
+      control?.assertLeaseOwned();
       await adaptLearningPath(
         {
           userId,
           tenantId: event.tenantId,
-          roleId: await getLearnerRoleId(
-            event.tenantId,
-            userId,
-            locale,
-          ),
+          roleId,
           systemRole: null,
         },
         formationId,
@@ -335,7 +352,9 @@ export async function handleLearningPathEvent(
           allowCompletedEnrollment: true,
         },
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }
@@ -345,7 +364,9 @@ export async function handleLearningPathEvent(
         event.tenantId,
         event.aggregateId,
         locale,
+        control,
       );
+      control?.assertLeaseOwned();
 
       return;
     }

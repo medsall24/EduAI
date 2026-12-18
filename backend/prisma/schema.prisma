@@ -23,6 +23,7 @@ model Tenant {
   modules               Module[]
   resources             Resource[]
   roles                 Role[]
+  invitations           TenantInvitation[]
   users                 User[]
   progress              Progress[]
   quizzes               Quiz[]
@@ -58,6 +59,7 @@ model Role {
   tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   permissions RolePermission[]
   users       User[]
+  invitations TenantInvitation[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, id])
@@ -133,6 +135,26 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+model TenantInvitation {
+  id          String   @id @default(uuid())
+  tenantId    String
+  email       String
+  roleId      String
+  tokenHash   String   @unique
+  createdById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, email])
   @@index([expiresAt])
 }
 
@@ -993,6 +1015,18 @@ model NotificationDelivery {
 
   @@unique([notificationId, channel])
   @@index([status, createdAt])
+}
+
+// Compteurs partagés des limiteurs HTTP; les clés sont hachées avant stockage.
+model RateLimitCounter {
+  namespace  String
+  keyHash    String
+  totalHits  Int      @default(0)
+  resetAt    DateTime
+  updatedAt  DateTime @updatedAt
+
+  @@id([namespace, keyHash])
+  @@index([resetAt])
 }
 
 // Langues prises en charge par EDUAI.

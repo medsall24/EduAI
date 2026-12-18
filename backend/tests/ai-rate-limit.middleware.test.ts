@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import request from "supertest";
 import express from "express";
 
-import { aiMessageRateLimit } from "../src/middlewares/ai-rate-limit.middleware.js";
+import {
+  aiMessageRateLimit,
+  aiTrainerGenerationRateLimit,
+} from "../src/middlewares/ai-rate-limit.middleware.js";
 
 // Identifiants de test distincts pour vérifier l'isolation des quotas.
 const TENANT_A = "11111111-1111-4111-8111-111111111111";
@@ -109,5 +112,29 @@ describe("AI message rate limiter", () => {
     const secondTenantResponse = await request(secondTenantApp).post("/messages");
 
     expect(secondTenantResponse.status).toBe(200);
+  });
+
+  it("protège séparément la génération de contenu formateur", async () => {
+    const testApp = express();
+    testApp.use((req, _res, next) => {
+      req.user = {
+        userId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        tenantId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        roleId: "33333333-3333-4333-8333-333333333333",
+        systemRole: null,
+      };
+      next();
+    });
+    testApp.post("/trainer/generate", aiTrainerGenerationRateLimit, (_req, res) => {
+      res.status(200).json({ success: true });
+    });
+
+    for (let index = 0; index < 10; index++) {
+      expect((await request(testApp).post("/trainer/generate")).status).toBe(200);
+    }
+
+    const response = await request(testApp).post("/trainer/generate");
+    expect(response.status).toBe(429);
+    expect(response.body.message).toContain("générations IA");
   });
 });

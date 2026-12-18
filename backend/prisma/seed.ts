@@ -2,6 +2,7 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.js";
+import { getDefaultRolePermissionNames } from "../src/modules/rbac/default-role-permissions.js";
 
 // Configuration de l'adaptateur PostgreSQL utilisé par Prisma.
 const adapter = new PrismaPg({
@@ -293,88 +294,12 @@ const main = async (): Promise<void> => {
   // Association des permissions avec les rôles applicatifs.
   // Les permissions sont définies une seule fois puis appliquées
   // à chaque rôle correspondant dans tous les tenants.
+  const availablePermissionNames = permissions.map(({ name }) => name);
   const rolePermissions: Record<string, string[]> = {
-    
-// Le TENANT_ADMIN dispose de toutes les permissions
-// applicatives, sauf celles réservées à l'administration
-// globale de la plateforme EDUAI.
-TENANT_ADMIN: permissions
-  .filter(
-    (permission) => !permission.name.startsWith("saas_plan."),
-  )
-  .map((permission) => permission.name),
-
-
-    // Le FORMATEUR peut gérer les formations,
-    // modules, leçons et ressources.
-    // Il peut également consulter les catégories et les inscriptions.
-    FORMATEUR: [
-      "formation.read",
-      "formation.create",
-      "formation.update",
-      "formation.delete",
-
-      "category.read",
-
-      "module.read",
-      "module.create",
-      "module.update",
-      "module.delete",
-
-      "lesson.read",
-      "lesson.create",
-      "lesson.update",
-      "lesson.delete",
-
-      "quiz.read",
-      "quiz.create",
-      "quiz.update",
-      "quiz.delete",
-
-      "resource.read",
-      "resource.create",
-      "resource.update",
-      "resource.delete",
-
-      "enrollment.read",
-
-       "certificate.read",
-      "certificate.review",
-      "certificate.download",
-
-      "ai.chat",
-      "ai.trainer",
-    ],
-
-    // L'APPRENANT dispose de permissions de consultation
-    // et peut créer sa propre inscription.
-    APPRENANT: [
-      "formation.read",
-
-      "ai.chat",
-
-      "category.read",
-
-      "module.read",
-      "lesson.read",
-      "quiz.read",
-      "quiz.submit",
-      "resource.read",
-
-      "enrollment.read",
-      "enrollment.create",
-
-      "certificate.read",
-      "certificate.request",
-      "certificate.download",
-      // Consultation des offres et des informations financières personnelles.
-      "learning_plan.read",
-      "learning_subscription.read",
-      "invoice.read",
-      "payment.read",
-    ],
+    TENANT_ADMIN: getDefaultRolePermissionNames("TENANT_ADMIN", availablePermissionNames),
+    FORMATEUR: getDefaultRolePermissionNames("FORMATEUR", availablePermissionNames),
+    APPRENANT: getDefaultRolePermissionNames("APPRENANT", availablePermissionNames),
   };
-
   // Parcours de chaque type de rôle afin de synchroniser
   // les permissions sur tous les tenants.
   for (const [roleName, permissionNames] of Object.entries(

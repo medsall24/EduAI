@@ -276,7 +276,11 @@ export class EnrollmentService {
     return prisma.$transaction(async (tx) => {
       const enrollment = await tx.enrollment.update({
         where: {
-          id,
+          tenantId_formationId_id: {
+            tenantId,
+            formationId: existingEnrollment.formationId,
+            id,
+          },
         },
         data: {
           status: input.status,
@@ -354,7 +358,11 @@ export class EnrollmentService {
     await prisma.$transaction(async (tx) => {
       await tx.enrollment.delete({
         where: {
-          id,
+          tenantId_formationId_id: {
+            tenantId,
+            formationId: existingEnrollment.formationId,
+            id,
+          },
         },
       });
 
